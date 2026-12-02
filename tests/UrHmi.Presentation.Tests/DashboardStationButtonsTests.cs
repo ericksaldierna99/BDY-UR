@@ -1,0 +1,265 @@
+using CommunityToolkit.Mvvm.Input;
+using UrHmi.Application.Jog;
+using UrHmi.Application.Telemetry;
+using UrHmi.Domain;
+using UrHmi.Domain.Alarms;
+using UrHmi.Domain.Plc;
+using UrHmi.Domain.Ports;
+using UrHmi.Domain.Robot;
+using UrHmi.Presentation.Dashboard;
+using UrHmi.Presentation.Shell;
+
+namespace UrHmi.Presentation.Tests;
+
+public sealed class DashboardStationButtonsTests
+{
+    [Fact]
+    public void Start_is_enabled_when_not_running_stop_and_reset_are_not()
+    {
+        using var sut = CreateViewModel(running: false);
+
+        Assert.False(sut.IsStationRunning);
+        Assert.True(sut.StartStationCommand.CanExecute(null));
+        Assert.False(sut.StopStationCommand.CanExecute(null));
+        Assert.False(sut.ResetStationCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Stop_and_reset_are_enabled_when_running_start_is_not()
+    {
+        using var sut = CreateViewModel(running: true);
+
+        Assert.True(sut.IsStationRunning);
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+        Assert.True(sut.StopStationCommand.CanExecute(null));
+        Assert.True(sut.ResetStationCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Start_writes_button_start_pulse()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
+        using var sut = CreateViewModel(plc);
+
+        await sut.StartStationCommand.ExecuteAsync(null);
+
+        var write = Assert.Single(plc.Writes);
+        Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonStart]);
+        Assert.Single(write.Tags);
+    }
+
+    [Fact]
+    public async Task Stop_writes_button_stop_pulse()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
+        using var sut = CreateViewModel(plc);
+
+        await sut.StopStationCommand.ExecuteAsync(null);
+
+        var write = Assert.Single(plc.Writes);
+        Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonStop]);
+    }
+
+    [Fact]
+    public async Task Reset_writes_button_reset_pulse()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
+        using var sut = CreateViewModel(plc);
+
+        await sut.ResetStationCommand.ExecuteAsync(null);
+
+        var write = Assert.Single(plc.Writes);
+        Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonReset]);
+    }
+
+    [Fact]
+    public void Stale_process_running_true_still_disables_start()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tags = new Dictionary<string, PlcValue>
+        {
+            [PlcLogicalKeys.ProcessRunning] = new(PlcLogicalKeys.ProcessRunning, true, now, Freshness.Stale)
+        };
+        var snapshot = new PlcSnapshot(
+            now,
+            ChannelHealth.Disconnected(ChannelIds.Plc),
+            new TimedValue<IReadOnlyDictionary<string, PlcValue>>(tags, now, Freshness.Stale),
+            null);
+        using var sut = CreateViewModel(new RecordingPlcTelemetry(snapshot));
+
+        Assert.True(sut.IsStationRunning);
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+        Assert.True(sut.StopStationCommand.CanExecute(null));
+    }
+
+    private static DashboardViewModel CreateViewModel(bool running) =>
+        CreateViewModel(new RecordingPlcTelemetry(Snapshot(running)));
+
+    private static DashboardViewModel CreateViewModel(RecordingPlcTelemetry plc)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new DashboardViewModel(
+            new StubRobotTelemetry(new RobotSnapshot(
+                now,
+                ChannelHealth.Disconnected(ChannelIds.RobotDashboard),
+                ChannelHealth.Disconnected(ChannelIds.RobotRtde),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<TcpPose>.Unavailable(),
+                TimedValue<JointPose>.Unavailable(),
+                TimedValue<double>.Unavailable(),
+                null)),
+            plc,
+            new StubAlarms(),
+            new IdleJog(),
+            new QuietPrompt(),
+            new ImmediateDispatcher());
+    }
+
+    private static PlcSnapshot Snapshot(bool running)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tags = new Dictionary<string, PlcValue>
+        {
+            [PlcLogicalKeys.ProcessRunning] = new(
+                PlcLogicalKeys.ProcessRunning,
+                running,
+                now,
+                Freshness.Live)
+        };
+        return new PlcSnapshot(
+            now,
+            new ChannelHealth(ChannelIds.Plc, LinkState.Connected, now, TimeSpan.Zero, null),
+            TimedValue<IReadOnlyDictionary<string, PlcValue>>.Live(tags, now),
+            null);
+    }
+
+    private sealed class RecordingPlcTelemetry : IPlcTelemetry, IObservable<PlcSnapshot>
+    {
+        private readonly List<IObserver<PlcSnapshot>> _observers = [];
+
+        public RecordingPlcTelemetry(PlcSnapshot current) => Current = current;
+
+        public PlcSnapshot Current { get; }
+
+        public List<PlcWriteRequest> Writes { get; } = [];
+
+        public IObservable<PlcSnapshot> Snapshots => this;
+
+        public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default)
+        {
+            Writes.Add(request);
+            return Task.FromResult(new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null));
+        }
+
+        private IDisposable Subscribe(IObserver<PlcSnapshot> observer)
+        {
+            _observers.Add(observer);
+            observer.OnNext(Current);
+            return Empty.Instance;
+        }
+
+        IDisposable IObservable<PlcSnapshot>.Subscribe(IObserver<PlcSnapshot> observer) => Subscribe(observer);
+    }
+
+    private sealed class StubRobotTelemetry : IRobotTelemetry
+    {
+        public StubRobotTelemetry(RobotSnapshot current) => Current = current;
+
+        public RobotSnapshot Current { get; }
+
+        public IObservable<RobotSnapshot> Snapshots { get; } = NeverRobot.Instance;
+
+        private sealed class NeverRobot : IObservable<RobotSnapshot>
+        {
+            public static readonly NeverRobot Instance = new();
+
+            public IDisposable Subscribe(IObserver<RobotSnapshot> observer) => Empty.Instance;
+        }
+    }
+
+    private sealed class IdleJog : IRobotJogService
+    {
+        public IReadOnlyList<SavedJogPose> Slots { get; } = SavedJogPose.EmptySlots();
+
+        public bool IsFreedriveActive => false;
+
+        public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<JogResult> SaveCurrentAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> GoToAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> InitializeAsync(
+            RobotSnapshot snapshot,
+            Action<string>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EndFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public void StopFreedrive()
+        {
+        }
+
+        public Task<JogResult> DeleteAsync(int slot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+    }
+
+    private sealed class QuietPrompt : IUserPrompt
+    {
+        public bool Confirm(string title, string message) => true;
+
+        public void Inform(string title, string message)
+        {
+        }
+    }
+
+    private sealed class ImmediateDispatcher : IUiDispatcher
+    {
+        public bool CheckAccess() => true;
+
+        public void Post(Action action) => action();
+
+        public void Invoke(Action action) => action();
+
+        public T Invoke<T>(Func<T> func) => func();
+
+        public Task InvokeAsync(Action action)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StubAlarms : IAlarmStore
+    {
+        public Task RaiseAsync(AlarmRecord alarm, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task ClearAsync(string alarmId, DateTimeOffset clearedUtc, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<AlarmRecord>> QueryAsync(AlarmQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AlarmRecord>>([]);
+
+        public Task<int> CountActiveAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+    }
+
+    private sealed class Empty : IDisposable
+    {
+        public static readonly Empty Instance = new();
+
+        public void Dispose()
+        {
+        }
+    }
+}

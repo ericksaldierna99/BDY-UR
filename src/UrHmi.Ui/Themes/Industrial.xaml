@@ -244,6 +244,50 @@
     </Style.Triggers>
   </Style>
 
+  <Style x:Key="StationCommandButtonStyle" TargetType="Button">
+    <Setter Property="Width" Value="76" />
+    <Setter Property="Height" Value="76" />
+    <Setter Property="Margin" Value="10,0,0,0" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Background}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  CornerRadius="38"
+                  Padding="4">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.CommsLoss}" />
+              <Setter Property="Foreground" Value="{StaticResource Brush.Surface}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Opacity" Value="0.92" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="StationStartButtonStyle" TargetType="Button" BasedOn="{StaticResource StationCommandButtonStyle}">
+    <Setter Property="Background" Value="{StaticResource Brush.Normal}" />
+  </Style>
+
+  <Style x:Key="StationStopButtonStyle" TargetType="Button" BasedOn="{StaticResource StationCommandButtonStyle}">
+    <Setter Property="Background" Value="{StaticResource Brush.Fault}" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+  </Style>
+
+  <Style x:Key="StationResetButtonStyle" TargetType="Button" BasedOn="{StaticResource StationCommandButtonStyle}">
+    <Setter Property="Background" Value="{StaticResource Brush.Warning}" />
+  </Style>
+
   <Style x:Key="JogDeleteProgressStyle" TargetType="ProgressBar">
     <Setter Property="Height" Value="4" />
     <Setter Property="Minimum" Value="0" />
