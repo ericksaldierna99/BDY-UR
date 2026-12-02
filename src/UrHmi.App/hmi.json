@@ -17,8 +17,24 @@
   },
   "plc": {
     "ip": "",
-    "transport": "simulator",
-    "staleTimeoutMs": 1000
+    "port": 44818,
+    "slot": 0,
+    "transport": "ethernetip",
+    "staleTimeoutMs": 1000,
+    "pollIntervalMs": 250,
+    "controller": "1769-L24ER-BB1B",
+    "tagMap": {
+      "reads": [
+        { "key": "process.running", "cipTag": "Hmi_StsRunning", "type": "BOOL", "elements": 1, "pulseMs": 0 },
+        { "key": "process.faulted", "cipTag": "Hmi_StsFaulted", "type": "BOOL", "elements": 1, "pulseMs": 0 },
+        { "key": "process.ready", "cipTag": "Hmi_StsReady", "type": "BOOL", "elements": 1, "pulseMs": 0 }
+      ],
+      "writes": [
+        { "key": "button.start", "cipTag": "Hmi_CmdStart", "type": "BOOL", "elements": 1, "pulseMs": 200 },
+        { "key": "button.stop", "cipTag": "Hmi_CmdStop", "type": "BOOL", "elements": 1, "pulseMs": 200 },
+        { "key": "button.reset", "cipTag": "Hmi_CmdReset", "type": "BOOL", "elements": 1, "pulseMs": 200 }
+      ]
+    }
   },
   "tools": {
     "selectedId": null,

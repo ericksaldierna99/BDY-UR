@@ -9,24 +9,34 @@ namespace UrHmi.Infrastructure.Plc;
 public sealed class PlaceholderPlcChannel : IPlcChannel
 {
     private readonly ILogger<PlaceholderPlcChannel> _logger;
+    private ChannelHealth _health = ChannelHealth.Disconnected(ChannelIds.Plc);
 
     public PlaceholderPlcChannel(ILogger<PlaceholderPlcChannel> logger)
     {
         _logger = logger;
-        Health = ChannelHealth.Disconnected(ChannelIds.Plc);
-        Snapshots = NeverObservable<PlcSnapshot>.Instance;
     }
 
-    public ChannelHealth Health { get; private set; }
+    public ChannelHealth Health => _health;
 
-    public IObservable<PlcSnapshot> Snapshots { get; }
+    public IObservable<PlcSnapshot> Snapshots => NeverObservable<PlcSnapshot>.Instance;
 
-    public Task ConnectAsync(CancellationToken cancellationToken = default)
+    public Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("PLC channel placeholder: no EtherNet/IP or Modbus transport in this phase.");
-        Health = ChannelHealth.Disconnected(ChannelIds.Plc);
+        _logger.LogInformation(
+            "PLC channel placeholder: transport is not EtherNet/IP. {Host}:{Port} was not opened.",
+            host,
+            port);
+        _health = ChannelHealth.Disconnected(ChannelIds.Plc, "PLC transport is not implemented.");
         return Task.CompletedTask;
     }
+
+    public Task DisconnectAsync()
+    {
+        _health = ChannelHealth.Disconnected(ChannelIds.Plc);
+        return Task.CompletedTask;
+    }
+
+    public Task ReadProcessAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default)
     {
@@ -34,13 +44,7 @@ public sealed class PlaceholderPlcChannel : IPlcChannel
         return Task.FromResult(new WriteResult(
             WriteOutcome.Rejected,
             request.CorrelationId,
-            "PLC writes are not available in this phase."));
-    }
-
-    public Task DisconnectAsync()
-    {
-        Health = ChannelHealth.Disconnected(ChannelIds.Plc);
-        return Task.CompletedTask;
+            "PLC writes require plc.transport=ethernetip."));
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

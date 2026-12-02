@@ -3,7 +3,7 @@ using UrHmi.Domain.Plc;
 namespace UrHmi.Domain.Ports;
 
 /// <summary>
-/// Sole PLC boundary. EtherNet/IP and Modbus TCP are future implementations of this port.
+/// Sole PLC boundary. EtherNet/IP CIP is the CompactLogix implementation of this port.
 /// </summary>
 public interface IPlcChannel : IAsyncDisposable
 {
@@ -11,7 +11,11 @@ public interface IPlcChannel : IAsyncDisposable
 
     IObservable<PlcSnapshot> Snapshots { get; }
 
-    Task ConnectAsync(CancellationToken cancellationToken = default);
+    Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default);
+
+    Task DisconnectAsync();
+
+    Task ReadProcessAsync(CancellationToken cancellationToken = default);
 
     Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default);
 }

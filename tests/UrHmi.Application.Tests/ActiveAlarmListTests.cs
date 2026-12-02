@@ -68,7 +68,7 @@ public sealed class ActiveAlarmListTests
 
     [Theory]
     [InlineData(AlarmOrigin.RobotUr12e, "Robot UR12e")]
-    [InlineData(AlarmOrigin.PlcMicro820, "PLC Micro820")]
+    [InlineData(AlarmOrigin.PlcCompactLogix, "PLC CompactLogix")]
     [InlineData(AlarmOrigin.RobotCommunication, "Robot communication")]
     [InlineData(AlarmOrigin.PlcCommunication, "PLC communication")]
     [InlineData(AlarmOrigin.Tooling, "Tooling")]

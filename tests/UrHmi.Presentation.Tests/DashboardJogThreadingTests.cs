@@ -278,6 +278,9 @@ public sealed class DashboardJogThreadingTests
 
         public IObservable<PlcSnapshot> Snapshots { get; } = Never.Instance;
 
+        public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new WriteResult(WriteOutcome.Rejected, request.CorrelationId, "stub"));
+
         private sealed class Never : IObservable<PlcSnapshot>
         {
             public static readonly Never Instance = new();

@@ -1,5 +1,6 @@
 using UrHmi.Application.Configuration;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Plc;
 
 namespace UrHmi.Application.Tests;
 
@@ -33,6 +34,36 @@ public sealed class HmiConfigurationValidatorTests
 
         Assert.Contains(errors, e => e.Contains("robot.ip", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Contains("staleTimeoutMs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Default_plc_uses_compactlogix_ethernetip_without_an_ip()
+    {
+        var config = HmiConfiguration.CreateDefault();
+
+        Assert.Equal("ethernetip", config.Plc.Transport);
+        Assert.Equal(string.Empty, config.Plc.Ip);
+        Assert.Equal("1769-L24ER-BB1B", config.Plc.Controller);
+        Assert.Equal(44818, config.Plc.Port);
+        Assert.Empty(_validator.Validate(config));
+    }
+
+    [Fact]
+    public void Unknown_plc_tag_type_is_rejected()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Plc = HmiConfiguration.CreateDefault().Plc with
+            {
+                TagMap = new PlcTagMap(
+                    [new PlcTagBinding("process.running", "Hmi_StsRunning", "STRING")],
+                    HmiConfiguration.CreateDefault().Plc.TagMap.Writes)
+            }
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("type", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

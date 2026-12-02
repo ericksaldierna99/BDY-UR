@@ -1,3 +1,5 @@
+using UrHmi.Domain.Plc;
+
 namespace UrHmi.Domain.Configuration;
 
 public sealed record HmiConfiguration(
@@ -18,8 +20,13 @@ public sealed record HmiConfiguration(
                 UrScript: new UrScriptChannelConfiguration(Port: 30002, FallbackPort: 30001)),
             new PlcConfiguration(
                 Ip: string.Empty,
-                Transport: "simulator",
-                StaleTimeoutMs: 1000),
+                Transport: "ethernetip",
+                StaleTimeoutMs: 1000,
+                Port: PlcConfiguration.DefaultPort,
+                Slot: 0,
+                PollIntervalMs: 250,
+                Controller: PlcConfiguration.CompactLogixCatalog,
+                TagMap: PlcTagMap.Placeholder),
             new ToolsConfiguration(SelectedId: null, Enabled: Array.Empty<string>()),
             new UiConfiguration(Theme: "industrial"),
             SafeMode: safeMode);
@@ -37,7 +44,19 @@ public sealed record RtdeChannelConfiguration(int Port, int StaleTimeoutMs, stri
 
 public sealed record UrScriptChannelConfiguration(int Port, int FallbackPort);
 
-public sealed record PlcConfiguration(string Ip, string Transport, int StaleTimeoutMs);
+public sealed record PlcConfiguration(
+    string Ip,
+    string Transport,
+    int StaleTimeoutMs,
+    int Port,
+    int Slot,
+    int PollIntervalMs,
+    string Controller,
+    PlcTagMap TagMap)
+{
+    public const int DefaultPort = 44818;
+    public const string CompactLogixCatalog = "1769-L24ER-BB1B";
+}
 
 public sealed record ToolsConfiguration(string? SelectedId, IReadOnlyList<string> Enabled);
 
