@@ -125,7 +125,12 @@ public sealed class EthernetIpPlcChannel : IPlcChannel
             }
         }
 
-        SetHealth(Health.WithRx(now, LinkState.Connected));
+        SetHealth(Health with
+        {
+            LastRxUtc = now,
+            Link = LinkState.Connected,
+            Age = TimeSpan.Zero
+        });
         Publish(now, tags);
     }
 
@@ -183,7 +188,7 @@ public sealed class EthernetIpPlcChannel : IPlcChannel
                     .ConfigureAwait(false);
                 if (result.Status != EthernetIpProtocol.StatusSuccess)
                 {
-                    return Reject(request, $"CIP write of {binding.CipTag} failed with status 0x{result.Status:X2}.");
+                    return Reject(request, CipStatus.DescribeWrite(binding.CipTag, result));
                 }
 
                 if (binding.PulseMs > 0 && IsTruthy(pair.Value))
@@ -193,15 +198,16 @@ public sealed class EthernetIpPlcChannel : IPlcChannel
                         .ConfigureAwait(false);
                     if (reset.Status != EthernetIpProtocol.StatusSuccess)
                     {
-                        return new WriteResult(
-                            WriteOutcome.Unconfirmed,
-                            request.CorrelationId,
-                            $"CIP pulse reset of {binding.CipTag} failed with status 0x{reset.Status:X2}.");
+                        var message = CipStatus.DescribeWrite(binding.CipTag, reset);
+                        SetHealth(Health.WithLastError(message));
+                        SetLastWrite(new PendingConfirmation(request.CorrelationId, DateTimeOffset.UtcNow, "unconfirmed"));
+                        return new WriteResult(WriteOutcome.Unconfirmed, request.CorrelationId, message);
                     }
                 }
             }
 
             var accepted = new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null);
+            SetHealth(Health.WithLastError(null));
             SetLastWrite(new PendingConfirmation(request.CorrelationId, DateTimeOffset.UtcNow, "accepted"));
             return accepted;
         }
@@ -268,6 +274,7 @@ public sealed class EthernetIpPlcChannel : IPlcChannel
 
     private WriteResult Reject(PlcWriteRequest request, string message)
     {
+        SetHealth(Health.WithLastError(message));
         SetLastWrite(new PendingConfirmation(request.CorrelationId, DateTimeOffset.UtcNow, "rejected"));
         return new WriteResult(WriteOutcome.Rejected, request.CorrelationId, message);
     }

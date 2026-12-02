@@ -71,6 +71,37 @@ public sealed class EthernetIpPlcChannelTests
     }
 
     [Fact]
+    public async Task Missing_bool_write_tag_is_not_found_and_keeps_the_session()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var plc = new CompactLogixTestPlc();
+        plc.Tags["Hmi_StsRunning"] = false;
+        plc.MissingWrites.Add("Hmi_CmdStart");
+        var server = ServeAsync(listener, plc);
+
+        await using var channel = new EthernetIpPlcChannel(
+            WithLoopbackMap(),
+            NullLogger<EthernetIpPlcChannel>.Instance);
+        await channel.ConnectAsync(IPAddress.Loopback.ToString(), port);
+        var write = await channel.WriteAsync(new PlcWriteRequest(
+            "btn-start",
+            new Dictionary<string, object?> { [PlcLogicalKeys.ButtonStart] = true }));
+        await channel.ReadProcessAsync();
+        var health = channel.Health;
+        await channel.DisconnectAsync();
+        listener.Stop();
+        await server;
+
+        Assert.Equal(WriteOutcome.Rejected, write.Outcome);
+        Assert.Contains("Hmi_CmdStart", write.Message, StringComparison.Ordinal);
+        Assert.Contains("not found", write.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(LinkState.Connected, health.Link);
+        Assert.Equal(write.Message, health.LastError);
+    }
+
+    [Fact]
     public async Task Unknown_logical_write_is_rejected()
     {
         await using var channel = new EthernetIpPlcChannel(
@@ -184,7 +215,16 @@ public sealed class EthernetIpPlcChannelTests
 
         if (service == EthernetIpProtocol.ServiceWriteTag)
         {
+            if (plc.MissingWrites.Contains(tag))
+            {
+                return Reply(
+                    EthernetIpProtocol.ServiceWriteTagReply,
+                    EthernetIpProtocol.StatusPathSegmentError,
+                    []);
+            }
+
             var type = CipDataTypes.FromCipCode(BinaryPrimitives.ReadUInt16LittleEndian(request.AsSpan(2 + pathSize, 2)));
+            Assert.Equal(CipDataTypes.ElementSize(type), request.Length - (2 + pathSize + 4));
             var payload = request.AsSpan(2 + pathSize + 4);
             var decoded = EthernetIpCodec.DecodeValue(type, payload);
             plc.Tags[tag] = decoded;
@@ -238,6 +278,7 @@ public sealed class EthernetIpPlcChannelTests
     private sealed class CompactLogixTestPlc
     {
         public Dictionary<string, object?> Tags { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> MissingWrites { get; } = new(StringComparer.Ordinal);
         public int StartPulseCount { get; set; }
     }
 

@@ -165,6 +165,18 @@ internal static class EthernetIpCodec
     public static byte[] PackWriteTag(string tag, CipDataType type, ReadOnlySpan<byte> data, ushort elementCount)
     {
         var path = PackAnsiSymbolPath(tag);
+        if (path.Length % 2 != 0)
+        {
+            throw new InvalidOperationException("CIP ANSI path must be word-aligned.");
+        }
+
+        var expected = CipDataTypes.ElementSize(type) * Math.Max((int)elementCount, 1);
+        if (data.Length != expected)
+        {
+            throw new InvalidOperationException(
+                $"CIP Write Tag {type} payload is {data.Length} byte(s); expected {expected} (BOOL is 1 byte, not a DINT).");
+        }
+
         var request = new byte[2 + path.Length + 4 + data.Length];
         request[0] = EthernetIpProtocol.ServiceWriteTag;
         request[1] = (byte)(path.Length / 2);

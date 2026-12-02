@@ -101,6 +101,26 @@ public sealed partial class IndicatorViewModel : ObservableObject
             _ => ("Disconnected", IndicatorKind.CommsLoss)
         };
 
+        if (!string.IsNullOrWhiteSpace(health.LastError) && health.Link == LinkState.Connected)
+        {
+            kind = IndicatorKind.Warning;
+        }
+
         Apply(text, kind, Freshness.Live);
+        if (!string.IsNullOrWhiteSpace(health.LastError))
+        {
+            FreshnessCaption = health.LastError;
+        }
+    }
+
+    public void ApplyLastError(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        Kind = IndicatorKind.Warning;
+        FreshnessCaption = message;
     }
 }

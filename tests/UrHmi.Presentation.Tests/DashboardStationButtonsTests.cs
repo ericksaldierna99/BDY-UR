@@ -3,6 +3,7 @@ using UrHmi.Application.Jog;
 using UrHmi.Application.Telemetry;
 using UrHmi.Domain;
 using UrHmi.Domain.Alarms;
+using UrHmi.Domain.Indicators;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
 using UrHmi.Domain.Robot;
@@ -73,6 +74,25 @@ public sealed class DashboardStationButtonsTests
     }
 
     [Fact]
+    public async Task Cip_write_error_goes_on_the_plc_tile_not_a_prompt()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false))
+        {
+            WriteOutcome = WriteOutcome.Rejected,
+            WriteMessage = "CIP tag 'Hmi_CmdStart' not found (status 0x04). Create it on the CompactLogix or remap plc.tagMap."
+        };
+        var prompt = new QuietPrompt();
+        using var sut = CreateViewModel(plc, prompt);
+
+        await sut.StartStationCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, prompt.InformCalls);
+        Assert.Equal(plc.WriteMessage, sut.PlcConnection.FreshnessCaption);
+        Assert.Equal(IndicatorKind.Warning, sut.PlcConnection.Kind);
+        Assert.Equal("Connected", sut.PlcConnection.DisplayText);
+    }
+
+    [Fact]
     public void Stale_process_running_true_still_disables_start()
     {
         var now = DateTimeOffset.UtcNow;
@@ -95,7 +115,7 @@ public sealed class DashboardStationButtonsTests
     private static DashboardViewModel CreateViewModel(bool running) =>
         CreateViewModel(new RecordingPlcTelemetry(Snapshot(running)));
 
-    private static DashboardViewModel CreateViewModel(RecordingPlcTelemetry plc)
+    private static DashboardViewModel CreateViewModel(RecordingPlcTelemetry plc, QuietPrompt? prompt = null)
     {
         var now = DateTimeOffset.UtcNow;
         return new DashboardViewModel(
@@ -115,7 +135,7 @@ public sealed class DashboardStationButtonsTests
             plc,
             new StubAlarms(),
             new IdleJog(),
-            new QuietPrompt(),
+            prompt ?? new QuietPrompt(),
             new ImmediateDispatcher());
     }
 
@@ -147,12 +167,16 @@ public sealed class DashboardStationButtonsTests
 
         public List<PlcWriteRequest> Writes { get; } = [];
 
+        public WriteOutcome WriteOutcome { get; set; } = WriteOutcome.Accepted;
+
+        public string? WriteMessage { get; set; }
+
         public IObservable<PlcSnapshot> Snapshots => this;
 
         public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default)
         {
             Writes.Add(request);
-            return Task.FromResult(new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null));
+            return Task.FromResult(new WriteResult(WriteOutcome, request.CorrelationId, WriteMessage));
         }
 
         private IDisposable Subscribe(IObserver<PlcSnapshot> observer)
@@ -217,11 +241,11 @@ public sealed class DashboardStationButtonsTests
 
     private sealed class QuietPrompt : IUserPrompt
     {
+        public int InformCalls { get; private set; }
+
         public bool Confirm(string title, string message) => true;
 
-        public void Inform(string title, string message)
-        {
-        }
+        public void Inform(string title, string message) => InformCalls++;
     }
 
     private sealed class ImmediateDispatcher : IUiDispatcher

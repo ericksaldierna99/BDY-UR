@@ -470,12 +470,12 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
                 var message = string.IsNullOrWhiteSpace(result.Message)
                     ? $"{title} was not accepted by the PLC."
                     : result.Message;
-                await _dispatcher.InvokeAsync(() => _prompt.Inform(title, message)).ConfigureAwait(false);
+                await _dispatcher.InvokeAsync(() => PlcConnection.ApplyLastError(message)).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
         {
-            await _dispatcher.InvokeAsync(() => _prompt.Inform(title, ex.Message)).ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() => PlcConnection.ApplyLastError(ex.Message)).ConfigureAwait(false);
         }
         finally
         {

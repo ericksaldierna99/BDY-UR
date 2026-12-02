@@ -26,8 +26,15 @@ internal static class EthernetIpProtocol
     public const byte BackplanePort = 0x01;
 
     public const byte StatusSuccess = 0x00;
-    public const byte StatusPartialTransfer = 0x06;
+    public const byte StatusPathSegmentError = 0x04;
     public const byte StatusPathDestinationUnknown = 0x05;
+    public const byte StatusPartialTransfer = 0x06;
+    public const byte StatusNotEnoughData = 0x13;
+    public const byte StatusTooMuchData = 0x15;
+    public const byte StatusObjectDoesNotExist = 0x16;
+    public const byte StatusVendorSpecific = 0xFF;
+
+    public const ushort ExtSymbolDoesNotExist = 0x2105;
 
     public const ushort TypeBool = 0xC1;
     public const ushort TypeSint = 0xC2;
