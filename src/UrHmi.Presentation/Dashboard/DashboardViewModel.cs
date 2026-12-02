@@ -188,8 +188,6 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _stationStatusCaption = "sin dato";
 
-    public string StationStatusHint { get; } = StationTracker.Hint;
-
     public string FreedriveButtonText => IsFreedriveActive ? "Disable freedrive" : "Enable freedrive";
 
     public TimeSpan DeleteHoldDuration { get; set; } = TimeSpan.FromSeconds(4);

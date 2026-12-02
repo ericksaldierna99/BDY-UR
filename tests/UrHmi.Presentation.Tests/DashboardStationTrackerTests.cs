@@ -19,7 +19,6 @@ public sealed class DashboardStationTrackerTests
 
         Assert.Equal("Ready to start", sut.StationStatusText);
         Assert.Equal(string.Empty, sut.StationStatusCaption);
-        Assert.Contains("Waiting on unit", sut.StationStatusHint, StringComparison.Ordinal);
     }
 
     [Fact]

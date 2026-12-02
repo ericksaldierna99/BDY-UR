@@ -7,9 +7,6 @@ namespace UrHmi.Domain.Plc;
 /// </summary>
 public static class StationTracker
 {
-    public const string Hint =
-        "Ready to start · Waiting on unit · Taking Image · Picking Bolt · Moving to Bolt · Driving · Cycle Complete";
-
     public static string Format(object? value)
     {
         if (!TryInt(value, out var code))
