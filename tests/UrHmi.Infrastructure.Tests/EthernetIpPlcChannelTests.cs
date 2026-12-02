@@ -50,6 +50,34 @@ public sealed class EthernetIpPlcChannelTests
     }
 
     [Fact]
+    public async Task Reads_dint_tracker_and_accepts_int_cip_type()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var plc = new CompactLogixTestPlc();
+        plc.Tags["ROBOT_HMI_TRACKER"] = (short)5;
+        var server = ServeAsync(listener, plc);
+
+        await using var channel = new EthernetIpPlcChannel(
+            WithLoopbackMap(),
+            NullLogger<EthernetIpPlcChannel>.Instance);
+        var snapshots = new List<PlcSnapshot>();
+        using var sub = channel.Snapshots.Subscribe(new Collector(snapshots));
+
+        await channel.ConnectAsync(IPAddress.Loopback.ToString(), port);
+        await channel.ReadProcessAsync();
+        await channel.DisconnectAsync();
+        listener.Stop();
+        await server;
+
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal(5, snapshot.Tags.Value![PlcLogicalKeys.ProcessTracker].Value);
+        Assert.Equal(Freshness.Live, snapshot.Tags.Value[PlcLogicalKeys.ProcessTracker].Freshness);
+        Assert.Equal(LinkState.Disconnected, channel.Health.Link);
+    }
+
+    [Fact]
     public async Task Missing_cip_tag_is_unavailable_and_does_not_drop_the_session()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -206,9 +234,10 @@ public sealed class EthernetIpPlcChannelTests
                 return Reply(EthernetIpProtocol.ServiceReadTagReply, EthernetIpProtocol.StatusPathDestinationUnknown, []);
             }
 
-            var encoded = EthernetIpCodec.EncodeValue(CipDataType.Bool, value);
+            var type = CipTypeOf(value);
+            var encoded = EthernetIpCodec.EncodeValue(type, value);
             var data = new byte[2 + encoded.Length];
-            BinaryPrimitives.WriteUInt16LittleEndian(data, EthernetIpProtocol.TypeBool);
+            BinaryPrimitives.WriteUInt16LittleEndian(data, CipDataTypes.ToCipCode(type));
             encoded.CopyTo(data, 2);
             return Reply(EthernetIpProtocol.ServiceReadTagReply, EthernetIpProtocol.StatusSuccess, data);
         }
@@ -238,6 +267,15 @@ public sealed class EthernetIpPlcChannelTests
 
         return Reply((byte)(service | 0x80), 0x08, []);
     }
+
+    private static CipDataType CipTypeOf(object? value) => value switch
+    {
+        bool => CipDataType.Bool,
+        short => CipDataType.Int,
+        int => CipDataType.Dint,
+        float => CipDataType.Real,
+        _ => CipDataType.Bool
+    };
 
     private static byte[] WrapUnconnectedReply(byte[] inner)
     {

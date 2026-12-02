@@ -68,7 +68,6 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         ];
 
         StationStatusText = "—";
-        StationStatusHint = "Stop · Idle · Running · Starving";
         StationStatusCaption = "sin dato";
         UphText = "—";
         CurrentCycleTimeText = "—";
@@ -105,12 +104,6 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     public IReadOnlyList<IndicatorViewModel> Indicators { get; }
 
     public IReadOnlyList<JogSlotItem> JogSlots { get; }
-
-    public string StationStatusText { get; }
-
-    public string StationStatusHint { get; }
-
-    public string StationStatusCaption { get; }
 
     public string UphText { get; }
 
@@ -188,6 +181,14 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(StopStationCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResetStationCommand))]
     private bool _isStationCommandBusy;
+
+    [ObservableProperty]
+    private string _stationStatusText = "—";
+
+    [ObservableProperty]
+    private string _stationStatusCaption = "sin dato";
+
+    public string StationStatusHint { get; } = StationTracker.Hint;
 
     public string FreedriveButtonText => IsFreedriveActive ? "Disable freedrive" : "Enable freedrive";
 
@@ -554,6 +555,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             robot.ActiveFault.Freshness);
 
         PlcConnection.ApplyFromConnection(plc.Channel);
+        ApplyStationStatus(plc);
         IsStationRunning = IsProcessRunning(plc);
         var alarmKind = activeAlarms > 0 ? IndicatorKind.Warning : IndicatorKind.Normal;
         ActiveAlarms.Apply(activeAlarms.ToString(), alarmKind, Freshness.Live);
@@ -601,6 +603,22 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     partial void OnSelectedJogSlotChanged(int value) => RefreshJogCaptions();
 
     private void CancelDeleteHoldToken() => _deleteHoldCts?.Cancel();
+
+    private void ApplyStationStatus(PlcSnapshot plc)
+    {
+        if (plc.Tags.Value is not null
+            && plc.Tags.Value.TryGetValue(PlcLogicalKeys.ProcessTracker, out var tracker)
+            && tracker.Value is not null
+            && tracker.Freshness != Freshness.Unavailable)
+        {
+            StationStatusText = StationTracker.Format(tracker.Value);
+            StationStatusCaption = IndicatorViewModel.CaptionFor(tracker.Freshness);
+            return;
+        }
+
+        StationStatusText = "—";
+        StationStatusCaption = IndicatorViewModel.CaptionFor(Freshness.Unavailable);
+    }
 
     private static bool IsProcessRunning(PlcSnapshot plc)
     {

@@ -113,6 +113,16 @@ public sealed class EthernetIpCodecTests
     }
 
     [Fact]
+    public void Read_tag_int_is_accepted_when_dint_is_expected()
+    {
+        var framed = new byte[4];
+        BinaryPrimitives.WriteUInt16LittleEndian(framed, EthernetIpProtocol.TypeInt);
+        BinaryPrimitives.WriteInt16LittleEndian(framed.AsSpan(2), 6);
+
+        Assert.Equal(6, EthernetIpCodec.DecodeReadTagData(framed, CipDataType.Dint));
+    }
+
+    [Fact]
     public void Unconnected_send_wraps_read_tag_and_slot_route()
     {
         var read = EthernetIpCodec.PackReadTag("Hmi_StsRunning", 1);

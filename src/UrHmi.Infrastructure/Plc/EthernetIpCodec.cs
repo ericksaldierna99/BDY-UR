@@ -257,6 +257,11 @@ internal static class EthernetIpCodec
         var actual = CipDataTypes.FromCipCode(typeCode);
         if (actual != expectedType)
         {
+            if (IsInteger(actual) && IsInteger(expectedType))
+            {
+                return Convert.ToInt32(DecodeValue(actual, data[2..]), System.Globalization.CultureInfo.InvariantCulture);
+            }
+
             throw new InvalidOperationException($"CIP Read Tag returned type {actual} instead of {expectedType}.");
         }
 
@@ -310,6 +315,9 @@ internal static class EthernetIpCodec
 
         return Encoding.ASCII.GetString(path.Slice(2, length));
     }
+
+    private static bool IsInteger(CipDataType type) =>
+        type is CipDataType.Sint or CipDataType.Int or CipDataType.Dint;
 
     private static bool ToBool(object? value) => value switch
     {

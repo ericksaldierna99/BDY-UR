@@ -27,7 +27,8 @@
       "reads": [
         { "key": "process.running", "cipTag": "Hmi_StsRunning", "type": "BOOL", "elements": 1, "pulseMs": 0 },
         { "key": "process.faulted", "cipTag": "Hmi_StsFaulted", "type": "BOOL", "elements": 1, "pulseMs": 0 },
-        { "key": "process.ready", "cipTag": "Hmi_StsReady", "type": "BOOL", "elements": 1, "pulseMs": 0 }
+        { "key": "process.ready", "cipTag": "Hmi_StsReady", "type": "BOOL", "elements": 1, "pulseMs": 0 },
+        { "key": "process.tracker", "cipTag": "ROBOT_HMI_TRACKER", "type": "DINT", "elements": 1, "pulseMs": 0 }
       ],
       "writes": [
         { "key": "button.start", "cipTag": "Hmi_CmdStart", "type": "BOOL", "elements": 1, "pulseMs": 200 },
