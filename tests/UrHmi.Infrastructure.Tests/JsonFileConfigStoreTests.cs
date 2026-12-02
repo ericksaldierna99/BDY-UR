@@ -27,6 +27,7 @@ public sealed class JsonFileConfigStoreTests
             Assert.Equal(30004, loaded.Robot.Rtde.Port);
             Assert.Equal(30002, loaded.Robot.UrScript.Port);
             Assert.Equal(30001, loaded.Robot.UrScript.FallbackPort);
+            Assert.Equal(HmiConfiguration.DefaultPlcIp, loaded.Plc.Ip);
             Assert.Equal("ethernetip", loaded.Plc.Transport);
             Assert.Equal(44818, loaded.Plc.Port);
             Assert.Equal("1769-L24ER-BB1B", loaded.Plc.Controller);
@@ -70,6 +71,7 @@ public sealed class JsonFileConfigStoreTests
 
             Assert.True(loaded.SafeMode);
             Assert.Equal(HmiConfiguration.DefaultRobotIp, loaded.Robot.Ip);
+            Assert.Equal(HmiConfiguration.DefaultPlcIp, loaded.Plc.Ip);
         }
         finally
         {

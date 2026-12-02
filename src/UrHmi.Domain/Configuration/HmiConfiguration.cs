@@ -10,6 +10,7 @@ public sealed record HmiConfiguration(
     bool SafeMode = false)
 {
     public const string DefaultRobotIp = "192.168.37.105";
+    public const string DefaultPlcIp = "192.168.37.10";
 
     public static HmiConfiguration CreateDefault(bool safeMode = false) =>
         new(
@@ -19,7 +20,7 @@ public sealed record HmiConfiguration(
                 Rtde: new RtdeChannelConfiguration(Port: 30004, StaleTimeoutMs: 200, RecipeId: "default"),
                 UrScript: new UrScriptChannelConfiguration(Port: 30002, FallbackPort: 30001)),
             new PlcConfiguration(
-                Ip: string.Empty,
+                Ip: DefaultPlcIp,
                 Transport: "ethernetip",
                 StaleTimeoutMs: 1000,
                 Port: PlcConfiguration.DefaultPort,

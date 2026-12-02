@@ -16,7 +16,7 @@
     }
   },
   "plc": {
-    "ip": "",
+    "ip": "192.168.37.10",
     "port": 44818,
     "slot": 0,
     "transport": "ethernetip",

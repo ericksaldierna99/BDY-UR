@@ -37,14 +37,16 @@ public sealed class HmiConfigurationValidatorTests
     }
 
     [Fact]
-    public void Default_plc_uses_compactlogix_ethernetip_without_an_ip()
+    public void Default_plc_uses_compactlogix_ethernetip_at_lab_ip()
     {
         var config = HmiConfiguration.CreateDefault();
 
         Assert.Equal("ethernetip", config.Plc.Transport);
-        Assert.Equal(string.Empty, config.Plc.Ip);
+        Assert.Equal(HmiConfiguration.DefaultPlcIp, config.Plc.Ip);
+        Assert.Equal("192.168.37.10", config.Plc.Ip);
         Assert.Equal("1769-L24ER-BB1B", config.Plc.Controller);
         Assert.Equal(44818, config.Plc.Port);
+        Assert.Equal(0, config.Plc.Slot);
         Assert.Empty(_validator.Validate(config));
     }
 
