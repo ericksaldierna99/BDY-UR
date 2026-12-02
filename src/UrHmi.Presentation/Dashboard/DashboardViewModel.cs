@@ -68,7 +68,6 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         ];
 
         StationStatusText = "—";
-        StationStatusHint = "Stop · Idle · Running · Starving";
         StationStatusCaption = "sin dato";
         UphText = "—";
         CurrentCycleTimeText = "—";
@@ -105,12 +104,6 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     public IReadOnlyList<IndicatorViewModel> Indicators { get; }
 
     public IReadOnlyList<JogSlotItem> JogSlots { get; }
-
-    public string StationStatusText { get; }
-
-    public string StationStatusHint { get; }
-
-    public string StationStatusCaption { get; }
 
     public string UphText { get; }
 
@@ -176,6 +169,24 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private double _deleteHoldProgress;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartStationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StopStationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetStationCommand))]
+    private bool _isStationRunning;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartStationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StopStationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetStationCommand))]
+    private bool _isStationCommandBusy;
+
+    [ObservableProperty]
+    private string _stationStatusText = "—";
+
+    [ObservableProperty]
+    private string _stationStatusCaption = "sin dato";
 
     public string FreedriveButtonText => IsFreedriveActive ? "Disable freedrive" : "Enable freedrive";
 
@@ -428,6 +439,49 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         DeleteHoldProgress = 0;
     }
 
+    [RelayCommand(CanExecute = nameof(CanStartStation))]
+    private Task StartStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonStart, "Start");
+
+    [RelayCommand(CanExecute = nameof(CanStopStation))]
+    private Task StopStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonStop, "Stop");
+
+    [RelayCommand(CanExecute = nameof(CanResetStation))]
+    private Task ResetStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonReset, "Reset");
+
+    private bool CanStartStation() => !IsStationRunning && !IsStationCommandBusy;
+
+    private bool CanStopStation() => IsStationRunning && !IsStationCommandBusy;
+
+    private bool CanResetStation() => IsStationRunning && !IsStationCommandBusy;
+
+    private async Task PulseStationAsync(string logicalKey, string title)
+    {
+        await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
+        try
+        {
+            var result = await _plc.WriteAsync(
+                new PlcWriteRequest(
+                    Guid.NewGuid().ToString("N"),
+                    new Dictionary<string, object?>(StringComparer.Ordinal) { [logicalKey] = true }))
+                .ConfigureAwait(false);
+            if (result.Outcome != WriteOutcome.Accepted)
+            {
+                var message = string.IsNullOrWhiteSpace(result.Message)
+                    ? $"{title} was not accepted by the PLC."
+                    : result.Message;
+                await _dispatcher.InvokeAsync(() => PlcConnection.ApplyLastError(message)).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            await _dispatcher.InvokeAsync(() => PlcConnection.ApplyLastError(ex.Message)).ConfigureAwait(false);
+        }
+        finally
+        {
+            await _dispatcher.InvokeAsync(() => IsStationCommandBusy = false).ConfigureAwait(false);
+        }
+    }
+
     private bool CanRunJogAction() => IsRobotConnected && !IsJogBusy;
 
     private bool CanBeginDeleteHold() =>
@@ -499,6 +553,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             robot.ActiveFault.Freshness);
 
         PlcConnection.ApplyFromConnection(plc.Channel);
+        ApplyStationStatus(plc);
+        IsStationRunning = IsProcessRunning(plc);
         var alarmKind = activeAlarms > 0 ? IndicatorKind.Warning : IndicatorKind.Normal;
         ActiveAlarms.Apply(activeAlarms.ToString(), alarmKind, Freshness.Live);
         TcpPosition.Apply(
@@ -545,6 +601,34 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     partial void OnSelectedJogSlotChanged(int value) => RefreshJogCaptions();
 
     private void CancelDeleteHoldToken() => _deleteHoldCts?.Cancel();
+
+    private void ApplyStationStatus(PlcSnapshot plc)
+    {
+        if (plc.Tags.Value is not null
+            && plc.Tags.Value.TryGetValue(PlcLogicalKeys.ProcessTracker, out var tracker)
+            && tracker.Value is not null
+            && tracker.Freshness != Freshness.Unavailable)
+        {
+            StationStatusText = StationTracker.Format(tracker.Value);
+            StationStatusCaption = IndicatorViewModel.CaptionFor(tracker.Freshness);
+            return;
+        }
+
+        StationStatusText = "—";
+        StationStatusCaption = IndicatorViewModel.CaptionFor(Freshness.Unavailable);
+    }
+
+    private static bool IsProcessRunning(PlcSnapshot plc)
+    {
+        if (plc.Tags.Value is null
+            || !plc.Tags.Value.TryGetValue(PlcLogicalKeys.ProcessRunning, out var tag)
+            || tag.Value is null)
+        {
+            return false;
+        }
+
+        return tag.Value is bool flag ? flag : Convert.ToBoolean(tag.Value);
+    }
 
     private void OnUi(Action action)
     {

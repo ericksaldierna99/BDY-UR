@@ -23,7 +23,7 @@ public static class ActiveAlarmList
     public static string OriginLabel(AlarmOrigin origin) => origin switch
     {
         AlarmOrigin.RobotUr12e => "Robot UR12e",
-        AlarmOrigin.PlcMicro820 => "PLC Micro820",
+        AlarmOrigin.PlcCompactLogix => "PLC CompactLogix",
         AlarmOrigin.RobotCommunication => "Robot communication",
         AlarmOrigin.PlcCommunication => "PLC communication",
         AlarmOrigin.Tooling => "Tooling",

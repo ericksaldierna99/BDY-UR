@@ -72,7 +72,26 @@ internal static class ServiceRegistration
         });
         services.AddSingleton<RobotJogService>();
         services.AddSingleton<IRobotJogService>(sp => sp.GetRequiredService<RobotJogService>());
-        services.AddSingleton<IPlcChannel, PlaceholderPlcChannel>();
+        services.AddSingleton<IPlcChannel>(sp =>
+        {
+            var configuration = sp.GetRequiredService<HmiConfiguration>();
+            var transport = configuration.Plc.Transport;
+            if (transport.Equals("ethernetip", StringComparison.OrdinalIgnoreCase))
+            {
+                return new EthernetIpPlcChannel(
+                    configuration,
+                    sp.GetRequiredService<ILogger<EthernetIpPlcChannel>>());
+            }
+
+            if (transport.Equals("simulator", StringComparison.OrdinalIgnoreCase))
+            {
+                return new SimulatorPlcChannel(
+                    configuration,
+                    sp.GetRequiredService<ILogger<SimulatorPlcChannel>>());
+            }
+
+            return new PlaceholderPlcChannel(sp.GetRequiredService<ILogger<PlaceholderPlcChannel>>());
+        });
 
         services.AddSingleton<RobotTelemetryService>();
         services.AddSingleton<IRobotTelemetry>(sp => sp.GetRequiredService<RobotTelemetryService>());

@@ -1,5 +1,6 @@
 using System.Net;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Plc;
 
 namespace UrHmi.Application.Configuration;
 
@@ -10,6 +11,15 @@ public sealed class HmiConfigurationValidator
         "simulator",
         "ethernetip",
         "modbus"
+    };
+
+    private static readonly HashSet<string> AllowedTagTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "BOOL",
+        "SINT",
+        "INT",
+        "DINT",
+        "REAL"
     };
 
     public IReadOnlyList<string> Validate(HmiConfiguration configuration)
@@ -30,11 +40,20 @@ public sealed class HmiConfigurationValidator
         }
 
         ValidateOptionalIp(configuration.Plc.Ip, "plc.ip", errors);
+        ValidatePort(configuration.Plc.Port, "plc.port", errors);
         ValidatePositive(configuration.Plc.StaleTimeoutMs, "plc.staleTimeoutMs", errors);
+        ValidatePositive(configuration.Plc.PollIntervalMs, "plc.pollIntervalMs", errors);
+        if (configuration.Plc.Slot is < 0 or > 30)
+        {
+            errors.Add("plc.slot must be between 0 and 30.");
+        }
+
         if (!AllowedTransports.Contains(configuration.Plc.Transport))
         {
             errors.Add("plc.transport must be simulator, ethernetip, or modbus.");
         }
+
+        ValidateTagMap(configuration.Plc.TagMap, errors);
 
         if (string.IsNullOrWhiteSpace(configuration.Ui.Theme))
         {
@@ -70,6 +89,46 @@ public sealed class HmiConfigurationValidator
         if (value <= 0)
         {
             errors.Add($"{path} must be greater than 0.");
+        }
+    }
+
+    private static void ValidateTagMap(PlcTagMap map, List<string> errors)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        ValidateBindings(map.Reads, "plc.tagMap.reads", errors);
+        ValidateBindings(map.Writes, "plc.tagMap.writes", errors);
+    }
+
+    private static void ValidateBindings(IReadOnlyList<PlcTagBinding> bindings, string path, List<string> errors)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < bindings.Count; i++)
+        {
+            var binding = bindings[i];
+            var item = $"{path}[{i}]";
+            if (string.IsNullOrWhiteSpace(binding.Key))
+            {
+                errors.Add($"{item}.key is required.");
+            }
+            else if (!keys.Add(binding.Key))
+            {
+                errors.Add($"{item}.key '{binding.Key}' is duplicated.");
+            }
+
+            if (string.IsNullOrWhiteSpace(binding.DataType) || !AllowedTagTypes.Contains(binding.DataType))
+            {
+                errors.Add($"{item}.type must be BOOL, SINT, INT, DINT, or REAL.");
+            }
+
+            if (binding.Elements <= 0)
+            {
+                errors.Add($"{item}.elements must be greater than 0.");
+            }
+
+            if (binding.PulseMs < 0)
+            {
+                errors.Add($"{item}.pulseMs must be 0 or greater.");
+            }
         }
     }
 }

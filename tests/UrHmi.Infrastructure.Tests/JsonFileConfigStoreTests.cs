@@ -27,7 +27,15 @@ public sealed class JsonFileConfigStoreTests
             Assert.Equal(30004, loaded.Robot.Rtde.Port);
             Assert.Equal(30002, loaded.Robot.UrScript.Port);
             Assert.Equal(30001, loaded.Robot.UrScript.FallbackPort);
-            Assert.Equal("simulator", loaded.Plc.Transport);
+            Assert.Equal(HmiConfiguration.DefaultPlcIp, loaded.Plc.Ip);
+            Assert.Equal("ethernetip", loaded.Plc.Transport);
+            Assert.Equal(44818, loaded.Plc.Port);
+            Assert.Equal("1769-L24ER-BB1B", loaded.Plc.Controller);
+            Assert.Contains(loaded.Plc.TagMap.Reads, tag => tag.Key == "process.running");
+            Assert.Contains(
+                loaded.Plc.TagMap.Reads,
+                tag => tag.Key == "process.tracker" && tag.CipTag == "ROBOT_HMI_TRACKER" && tag.DataType == "DINT");
+            Assert.Contains(loaded.Plc.TagMap.Writes, tag => tag.Key == "button.start");
             Assert.False(loaded.SafeMode);
 
             var json = await File.ReadAllTextAsync(path);
@@ -66,6 +74,7 @@ public sealed class JsonFileConfigStoreTests
 
             Assert.True(loaded.SafeMode);
             Assert.Equal(HmiConfiguration.DefaultRobotIp, loaded.Robot.Ip);
+            Assert.Equal(HmiConfiguration.DefaultPlcIp, loaded.Plc.Ip);
         }
         finally
         {

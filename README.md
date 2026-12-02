@@ -1,20 +1,21 @@
 # UR Robot Interfaz
 
-Windows HMI (WPF, C#, .NET 10) for a Universal Robots UR12e and an Allen-Bradley Micro820.
+Windows HMI (WPF, C#, .NET 10) for a Universal Robots UR12e and an Allen-Bradley CompactLogix 1769-L24ER-BB1B.
 
 ## Phase 1
 
 Dashboard Server (TCP 29999) and RTDE (TCP 30004, protocol v2) are wired for UR12e PolyScope 5.25.2.
 
 - Live / Stale / Unavailable on process values. A disconnect does not write “robot stopped”.
-- Dashboard tiles that have a robot source use controller data; PLC, station status, UPH, and cycle times stay placeholders.
+- Dashboard tiles that have a robot source use controller data. **PLC Connection** is the CompactLogix EtherNet/IP (CIP) session. Station status, UPH, and cycle times stay placeholders until Erick confirms UI mapping.
+- Cell PLC is CompactLogix **1769-L24ER-BB1B** at **192.168.37.10**. CIP port **44818**, slot **0**. Replace placeholder CIP tag names in `plc.tagMap` with the cell program tags. An empty `plc.ip` still does not open a socket. No secrets belong in JSON.
 - Settings includes connection diagnostics (link, sample age, last error, Test connection, Reconnect).
 - Communication alarms increment the Dashboard active-alarm count. Alarm history/CSV is a later phase.
 - When Robot Connection is linked (Dashboard or RTDE connected), clicking the tile opens **Robot JOG**: ten Position buttons (colored when a pose is saved), a Save position dialog (save current live TCP/joints, go to the saved pose, stored coordinates, hold 4s to delete), **Initialize robot**, and Enable/Disable freedrive on the same button. Confirmations first. Nothing is sent if the robot is disconnected. Poses persist in `jog-poses.json` (no secrets). Motion uses URScript on 30002 (fallback 30001). Initialize uses Dashboard 5.25 `power on` → wait IDLE (booting complete) → `brake release` → wait RUNNING → safety NORMAL. Freedrive sends a looping `freedrive_mode()` program on 30001 (fallback 30002) so it stays active; the robot must be Remote and powered on. The same button turns it off (`end_freedrive_mode()` + close 30001). Closing Robot JOG drops 30001 immediately and sends `end_freedrive_mode()` in the background so Close stays fast.
 
 Spec section 5.4 is unspecified and has no screen. Program play/stop is not implemented.
 
-Default `robot.ip` is `192.168.37.105` (lab UR12e). An empty IP does not open sockets.
+Default `robot.ip` is `192.168.37.105` (lab UR12e). Default `plc.ip` is `192.168.37.10` (lab CompactLogix). An empty IP does not open sockets.
 
 ## Build
 

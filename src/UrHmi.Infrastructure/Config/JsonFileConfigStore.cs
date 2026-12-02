@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
 
 namespace UrHmi.Infrastructure.Config;
@@ -140,7 +141,17 @@ public sealed class JsonFileConfigStore : IConfigStore
                     new DashboardChannelConfiguration(Robot.Dashboard.Port, Robot.Dashboard.StaleTimeoutMs),
                     new RtdeChannelConfiguration(Robot.Rtde.Port, Robot.Rtde.StaleTimeoutMs, Robot.Rtde.RecipeId),
                     new UrScriptChannelConfiguration(Robot.UrScript.Port, Robot.UrScript.FallbackPort)),
-                new PlcConfiguration(Plc.Ip ?? string.Empty, Plc.Transport, Plc.StaleTimeoutMs),
+                new PlcConfiguration(
+                    Plc.Ip ?? string.Empty,
+                    Plc.Transport,
+                    Plc.StaleTimeoutMs,
+                    Plc.Port,
+                    Plc.Slot,
+                    Plc.PollIntervalMs,
+                    string.IsNullOrWhiteSpace(Plc.Controller)
+                        ? PlcConfiguration.CompactLogixCatalog
+                        : Plc.Controller,
+                    (Plc.TagMap ?? new PlcTagMapJson()).ToDomain()),
                 new ToolsConfiguration(Tools.SelectedId, Tools.Enabled ?? Array.Empty<string>()),
                 new UiConfiguration(Ui.Theme));
 
@@ -171,7 +182,12 @@ public sealed class JsonFileConfigStore : IConfigStore
                 {
                     Ip = configuration.Plc.Ip,
                     Transport = configuration.Plc.Transport,
-                    StaleTimeoutMs = configuration.Plc.StaleTimeoutMs
+                    StaleTimeoutMs = configuration.Plc.StaleTimeoutMs,
+                    Port = configuration.Plc.Port,
+                    Slot = configuration.Plc.Slot,
+                    PollIntervalMs = configuration.Plc.PollIntervalMs,
+                    Controller = configuration.Plc.Controller,
+                    TagMap = PlcTagMapJson.FromDomain(configuration.Plc.TagMap)
                 },
                 Tools = new ToolsJson
                 {
@@ -212,8 +228,65 @@ public sealed class JsonFileConfigStore : IConfigStore
     private sealed class PlcJson
     {
         public string? Ip { get; init; }
-        public string Transport { get; init; } = "simulator";
+        public string Transport { get; init; } = "ethernetip";
         public int StaleTimeoutMs { get; init; } = 1000;
+        public int Port { get; init; } = PlcConfiguration.DefaultPort;
+        public int Slot { get; init; }
+        public int PollIntervalMs { get; init; } = 250;
+        public string Controller { get; init; } = PlcConfiguration.CompactLogixCatalog;
+        public PlcTagMapJson TagMap { get; init; } = new();
+    }
+
+    private sealed class PlcTagMapJson
+    {
+        public PlcTagBindingJson[] Reads { get; init; } = [];
+        public PlcTagBindingJson[] Writes { get; init; } = [];
+
+        public PlcTagMap ToDomain()
+        {
+            var reads = Reads.Select(ToBinding).ToArray();
+            var writes = Writes.Select(ToBinding).ToArray();
+            if (reads.Length == 0 && writes.Length == 0)
+            {
+                return PlcTagMap.Placeholder;
+            }
+
+            return new PlcTagMap(reads, writes);
+        }
+
+        public static PlcTagMapJson FromDomain(PlcTagMap map) =>
+            new()
+            {
+                Reads = map.Reads.Select(FromBinding).ToArray(),
+                Writes = map.Writes.Select(FromBinding).ToArray()
+            };
+
+        private static PlcTagBinding ToBinding(PlcTagBindingJson json) =>
+            new(
+                json.Key ?? string.Empty,
+                json.CipTag ?? string.Empty,
+                json.Type ?? string.Empty,
+                json.Elements <= 0 ? 1 : json.Elements,
+                json.PulseMs);
+
+        private static PlcTagBindingJson FromBinding(PlcTagBinding binding) =>
+            new()
+            {
+                Key = binding.Key,
+                CipTag = binding.CipTag,
+                Type = binding.DataType,
+                Elements = binding.Elements,
+                PulseMs = binding.PulseMs
+            };
+    }
+
+    private sealed class PlcTagBindingJson
+    {
+        public string? Key { get; init; }
+        public string? CipTag { get; init; }
+        public string? Type { get; init; }
+        public int Elements { get; init; } = 1;
+        public int PulseMs { get; init; }
     }
 
     private sealed class ToolsJson

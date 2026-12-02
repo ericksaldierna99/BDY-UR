@@ -57,25 +57,42 @@
           <Border Background="{DynamicResource Brush.Surface}"
                   CornerRadius="6"
                   Padding="16,12">
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock FontSize="18"
-                         FontWeight="SemiBold"
-                         Foreground="{DynamicResource Brush.Muted}"
-                         Text="Station status" />
-              <TextBlock Margin="0,4,0,0"
-                         FontSize="56"
-                         FontWeight="Bold"
-                         Foreground="{DynamicResource Brush.Text}"
-                         Text="{Binding StationStatusText}" />
-              <TextBlock Margin="0,4,0,0"
-                         FontSize="16"
-                         Foreground="{DynamicResource Brush.Muted}"
-                         Text="{Binding StationStatusHint}" />
-              <TextBlock Margin="0,4,0,0"
-                         FontSize="13"
-                         Foreground="{DynamicResource Brush.Muted}"
-                         Text="{Binding StationStatusCaption}" />
-            </StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource Brush.Muted}"
+                           Text="Station status" />
+                <TextBlock Margin="0,4,0,0"
+                           FontSize="56"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource Brush.Text}"
+                           Text="{Binding StationStatusText}"
+                           TextWrapping="Wrap" />
+                <TextBlock Margin="0,4,0,0"
+                           FontSize="13"
+                           Foreground="{DynamicResource Brush.Muted}"
+                           Text="{Binding StationStatusCaption}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1"
+                          Orientation="Horizontal"
+                          VerticalAlignment="Center"
+                          Margin="16,0,0,0">
+                <Button Style="{DynamicResource StationStartButtonStyle}"
+                        Content="Start"
+                        Command="{Binding StartStationCommand}" />
+                <Button Style="{DynamicResource StationStopButtonStyle}"
+                        Content="Stop"
+                        Command="{Binding StopStationCommand}" />
+                <Button Style="{DynamicResource StationResetButtonStyle}"
+                        Content="Reset"
+                        Command="{Binding ResetStationCommand}" />
+              </StackPanel>
+            </Grid>
           </Border>
           <UniformGrid Grid.Row="1" Columns="2">
             <Border Style="{DynamicResource CompactMetricCardStyle}">

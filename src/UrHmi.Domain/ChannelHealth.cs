@@ -18,4 +18,7 @@ public sealed record ChannelHealth(
 
     public ChannelHealth WithRx(DateTimeOffset now, LinkState link) =>
         new(ChannelId, link, now, TimeSpan.Zero, LastError: null);
+
+    public ChannelHealth WithLastError(string? lastError) =>
+        this with { LastError = lastError };
 }
