@@ -38,8 +38,10 @@
     }
   },
   "tools": {
-    "selectedId": null,
-    "enabled": []
+    "selectedId": "screwdriver",
+    "enabled": [
+      "screwdriver"
+    ]
   },
   "ui": {
     "theme": "industrial"
