@@ -20,6 +20,13 @@ public sealed class ToolCatalog : IToolCatalog
             .Where(module => enabledIds.Contains(module.Id))
             .ToArray();
         Selected = FindEnabled(configuration.SelectedId);
+        foreach (var module in Enabled)
+        {
+            module.Activate();
+        }
+
+        Tightening = Enabled.OfType<ITighteningTelemetry>().FirstOrDefault()
+            ?? NullTighteningTelemetry.Instance;
     }
 
     public IReadOnlyList<IToolModule> Discovered { get; }
@@ -29,6 +36,8 @@ public sealed class ToolCatalog : IToolCatalog
     public IToolModule? Selected { get; }
 
     public IReadOnlyList<IToolViewFactory> Views { get; }
+
+    public ITighteningTelemetry Tightening { get; }
 
     public IToolModule? FindEnabled(string? id)
     {

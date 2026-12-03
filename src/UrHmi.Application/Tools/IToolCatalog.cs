@@ -12,5 +12,7 @@ public interface IToolCatalog
 
     IReadOnlyList<IToolViewFactory> Views { get; }
 
+    ITighteningTelemetry Tightening { get; }
+
     IToolModule? FindEnabled(string id);
 }

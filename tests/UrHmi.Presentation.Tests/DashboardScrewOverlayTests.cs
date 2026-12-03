@@ -1,0 +1,286 @@
+using UrHmi.Application.Jog;
+using UrHmi.Application.Telemetry;
+using UrHmi.Domain;
+using UrHmi.Domain.Alarms;
+using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Plc;
+using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
+using UrHmi.Domain.Robot;
+using UrHmi.Presentation.Dashboard;
+using UrHmi.Presentation.Shell;
+using UrHmi.Tools.Abstractions;
+
+namespace UrHmi.Presentation.Tests;
+
+public sealed class DashboardScrewOverlayTests
+{
+    [Fact]
+    public void Missing_bolt_tag_shows_placeholder_title_and_grey_screws()
+    {
+        using var sut = CreateViewModel(bolt: null);
+
+        Assert.Equal("Screw #—", sut.ScrewTitleText);
+        Assert.Equal(17, sut.Screws.Count);
+        Assert.All(sut.Screws, screw => Assert.Equal(ScrewOverlayKind.Pending, screw.Kind));
+        Assert.Equal("—", sut.TorqueText);
+    }
+
+    [Fact]
+    public void Bolt_tracker_sets_title_and_yellow_current_screw()
+    {
+        using var sut = CreateViewModel(bolt: 5);
+
+        Assert.Equal("Screw #5", sut.ScrewTitleText);
+        Assert.Equal(ScrewOverlayKind.Current, sut.Screws[4].Kind);
+        Assert.Equal(ScrewOverlayKind.Pending, sut.Screws[0].Kind);
+    }
+
+    [Fact]
+    public void In_range_spin_result_turns_current_screw_green()
+    {
+        var tightening = new FeedTightening();
+        var plc = new FeedPlc(Snapshot(3));
+        using var sut = CreateViewModel(plc, tightening);
+
+        Assert.Equal(ScrewOverlayKind.Current, sut.Screws[2].Kind);
+
+        tightening.Publish(Sample(4.2, 120, 6));
+
+        Assert.Equal("Screw #3", sut.ScrewTitleText);
+        Assert.Equal("4.20", sut.TorqueText);
+        Assert.Equal("120.0", sut.AngleText);
+        Assert.Equal("6.00", sut.DepthText);
+        Assert.Equal(ScrewOverlayKind.Pass, sut.Screws[2].Kind);
+    }
+
+    [Fact]
+    public void Out_of_range_depth_turns_current_screw_red()
+    {
+        var tightening = new FeedTightening();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(1)), tightening);
+
+        tightening.Publish(Sample(4.2, 120, 40));
+
+        Assert.Equal(ScrewOverlayKind.Fail, sut.Screws[0].Kind);
+    }
+
+    [Fact]
+    public void Overlay_does_not_import_screwdriver_types()
+    {
+        var presentation = typeof(DashboardViewModel).Assembly;
+        Assert.DoesNotContain(
+            presentation.GetReferencedAssemblies(),
+            name => name.Name is "UrHmi.Tools.Screwdriver");
+        Assert.Null(presentation.GetType("UrHmi.Tools.Screwdriver.SpinBridgeReading"));
+    }
+
+    private static DashboardViewModel CreateViewModel(int? bolt) =>
+        CreateViewModel(new FeedPlc(Snapshot(bolt)), new FeedTightening());
+
+    private static DashboardViewModel CreateViewModel(FeedPlc plc, FeedTightening tightening) =>
+        new(
+            new StubRobotTelemetry(EmptyRobot()),
+            plc,
+            new StubAlarms(),
+            new IdleJog(),
+            new QuietPrompt(),
+            new ImmediateDispatcher(),
+            HmiConfiguration.CreateDefault(),
+            tightening);
+
+    private static PlcSnapshot Snapshot(int? bolt)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (bolt is null)
+        {
+            return new PlcSnapshot(
+                now,
+                new ChannelHealth(ChannelIds.Plc, LinkState.Connected, now, TimeSpan.Zero, null),
+                TimedValue<IReadOnlyDictionary<string, PlcValue>>.Unavailable(),
+                null);
+        }
+
+        var tags = new Dictionary<string, PlcValue>
+        {
+            [PlcLogicalKeys.ProcessBolt] = new(PlcLogicalKeys.ProcessBolt, bolt.Value, now, Freshness.Live)
+        };
+        return new PlcSnapshot(
+            now,
+            new ChannelHealth(ChannelIds.Plc, LinkState.Connected, now, TimeSpan.Zero, null),
+            TimedValue<IReadOnlyDictionary<string, PlcValue>>.Live(tags, now),
+            null);
+    }
+
+    private static TighteningSnapshot Sample(double torque, double angle, double depth)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new TighteningSnapshot(
+            new ChannelHealth(TighteningSnapshot.ChannelId, LinkState.Connected, now, TimeSpan.Zero, null),
+            TimedValue<double>.Live(torque, now),
+            TimedValue<double>.Live(angle, now),
+            TimedValue<double>.Live(depth, now));
+    }
+
+    private static RobotSnapshot EmptyRobot()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new RobotSnapshot(
+            now,
+            ChannelHealth.Disconnected(ChannelIds.RobotDashboard),
+            ChannelHealth.Disconnected(ChannelIds.RobotRtde),
+            TimedValue<string>.Unavailable(),
+            TimedValue<string>.Unavailable(),
+            TimedValue<string>.Unavailable(),
+            TimedValue<string>.Unavailable(),
+            TimedValue<string>.Unavailable(),
+            TimedValue<TcpPose>.Unavailable(),
+            TimedValue<JointPose>.Unavailable(),
+            TimedValue<double>.Unavailable(),
+            null);
+    }
+
+    private sealed class FeedPlc : IPlcTelemetry, IObservable<PlcSnapshot>
+    {
+        private readonly List<IObserver<PlcSnapshot>> _observers = [];
+
+        public FeedPlc(PlcSnapshot current) => Current = current;
+
+        public PlcSnapshot Current { get; private set; }
+
+        public IObservable<PlcSnapshot> Snapshots => this;
+
+        public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null));
+
+        public IDisposable Subscribe(IObserver<PlcSnapshot> observer)
+        {
+            _observers.Add(observer);
+            observer.OnNext(Current);
+            return new Unsub(() => _observers.Remove(observer));
+        }
+    }
+
+    private sealed class FeedTightening : ITighteningTelemetry, IObservable<TighteningSnapshot>
+    {
+        private readonly List<IObserver<TighteningSnapshot>> _observers = [];
+
+        public TighteningSnapshot Current { get; private set; } = TighteningSnapshot.Unavailable();
+
+        public IObservable<TighteningSnapshot> Snapshots => this;
+
+        public void Publish(TighteningSnapshot snapshot)
+        {
+            Current = snapshot;
+            foreach (var observer in _observers.ToArray())
+            {
+                observer.OnNext(snapshot);
+            }
+        }
+
+        public IDisposable Subscribe(IObserver<TighteningSnapshot> observer)
+        {
+            _observers.Add(observer);
+            observer.OnNext(Current);
+            return new Unsub(() => _observers.Remove(observer));
+        }
+    }
+
+    private sealed class StubRobotTelemetry : IRobotTelemetry
+    {
+        public StubRobotTelemetry(RobotSnapshot current) => Current = current;
+
+        public RobotSnapshot Current { get; }
+
+        public IObservable<RobotSnapshot> Snapshots { get; } = NeverRobot.Instance;
+
+        private sealed class NeverRobot : IObservable<RobotSnapshot>
+        {
+            public static readonly NeverRobot Instance = new();
+
+            public IDisposable Subscribe(IObserver<RobotSnapshot> observer) => new Unsub(() => { });
+        }
+    }
+
+    private sealed class IdleJog : IRobotJogService
+    {
+        public IReadOnlyList<SavedJogPose> Slots { get; } = SavedJogPose.EmptySlots();
+
+        public bool IsFreedriveActive => false;
+
+        public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<JogResult> SaveCurrentAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> GoToAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> InitializeAsync(
+            RobotSnapshot snapshot,
+            Action<string>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EndFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public void StopFreedrive()
+        {
+        }
+
+        public Task<JogResult> DeleteAsync(int slot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+    }
+
+    private sealed class QuietPrompt : IUserPrompt
+    {
+        public bool Confirm(string title, string message) => true;
+
+        public void Inform(string title, string message)
+        {
+        }
+    }
+
+    private sealed class ImmediateDispatcher : IUiDispatcher
+    {
+        public bool CheckAccess() => true;
+
+        public void Post(Action action) => action();
+
+        public void Invoke(Action action) => action();
+
+        public T Invoke<T>(Func<T> func) => func();
+
+        public Task InvokeAsync(Action action)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StubAlarms : IAlarmStore
+    {
+        public Task RaiseAsync(AlarmRecord alarm, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task ClearAsync(string alarmId, DateTimeOffset clearedUtc, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<AlarmRecord>> QueryAsync(AlarmQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AlarmRecord>>([]);
+
+        public Task<int> CountActiveAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+    }
+
+    private sealed class Unsub : IDisposable
+    {
+        private readonly Action _dispose;
+
+        public Unsub(Action dispose) => _dispose = dispose;
+
+        public void Dispose() => _dispose();
+    }
+}

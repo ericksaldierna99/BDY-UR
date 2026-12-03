@@ -288,6 +288,52 @@
     <Setter Property="Background" Value="{StaticResource Brush.Warning}" />
   </Style>
 
+  <Style x:Key="OverlayTitleStyle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+  </Style>
+
+  <Style x:Key="OverlayMetricLabelStyle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
+  </Style>
+
+  <Style x:Key="OverlayMetricValueStyle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+  </Style>
+
+  <Style x:Key="OverlayMetricUnitStyle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
+  </Style>
+
+  <Style x:Key="OverlayScrewEllipseStyle" TargetType="Ellipse">
+    <Setter Property="Fill" Value="{StaticResource Brush.CommsLoss}" />
+    <Setter Property="Opacity" Value="0.94" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Kind}" Value="Current">
+        <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Kind}" Value="Pass">
+        <Setter Property="Fill" Value="{StaticResource Brush.Normal}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Kind}" Value="Fail">
+        <Setter Property="Fill" Value="{StaticResource Brush.Fault}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="OverlayScrewNumberStyle" TargetType="TextBlock">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Background}" />
+  </Style>
+
   <Style x:Key="JogDeleteProgressStyle" TargetType="ProgressBar">
     <Setter Property="Height" Value="4" />
     <Setter Property="Minimum" Value="0" />

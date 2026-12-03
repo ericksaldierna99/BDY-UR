@@ -4,6 +4,7 @@ using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
 using UrHmi.Domain.Robot;
 using UrHmi.Tools.Abstractions;
+using UrHmi.Tools.Screwdriver;
 
 namespace UrHmi.Tools.Screwdriver.Tests;
 
@@ -38,6 +39,27 @@ public sealed class ScrewdriverToolModuleTests
         Assert.Equal("sin dato", vm.DepthCaption);
         Assert.Contains("OPC UA", vm.MapNotice, StringComparison.Ordinal);
         Assert.Contains("insertion depth", vm.MapNotice, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Activate_exposes_tightening_without_opening_the_tool_view()
+    {
+        var feed = new SnapshotFeed<SpinBridgeReading>(SpinBridgeReading.Unavailable());
+        var module = new ScrewdriverToolModule(_ => new FeedSpinBridgeClient(feed));
+        var tightening = Assert.IsAssignableFrom<ITighteningTelemetry>(module);
+
+        module.Activate();
+        var now = DateTimeOffset.UtcNow;
+        feed.Publish(new SpinBridgeReading(
+            new ChannelHealth(SpinBridgeReading.ChannelId, LinkState.Connected, now, TimeSpan.Zero, null),
+            TimedValue<double>.Live(3.5, now),
+            TimedValue<double>.Live(80, now),
+            TimedValue<double>.Live(4.2, now)));
+
+        Assert.Equal(3.5, tightening.Current.TorqueNm.Value);
+        Assert.Equal(80, tightening.Current.AngleDeg.Value);
+        Assert.Equal(4.2, tightening.Current.DepthMm.Value);
+        Assert.Null(module.GetType().Assembly.GetType("UrHmi.Application.Dashboard.DashboardViewModel"));
     }
 }
 

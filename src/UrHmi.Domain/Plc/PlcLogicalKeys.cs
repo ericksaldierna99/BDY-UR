@@ -13,4 +13,5 @@ public static class PlcLogicalKeys
     public const string ProcessFaulted = "process.faulted";
     public const string ProcessReady = "process.ready";
     public const string ProcessTracker = "process.tracker";
+    public const string ProcessBolt = "process.bolt";
 }

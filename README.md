@@ -17,6 +17,8 @@ Spec section 5.4 is unspecified and has no screen. Program play/stop is not impl
 
 Cell tooling lives in `plugins/`, not in Domain or Application. This repository includes `UrHmi.Tools.Screwdriver` (atornillado), loaded from the app `plugins/` directory when `tools.enabled` lists `screwdriver`. Core projects do not reference that assembly. SpinBridge IP `10.42.0.1` is stored in the plugin’s `screwdriver.json` (not a secret). The plugin probes OPC UA at `opc.tcp://10.42.0.1:4840` (and nearby ports) and falls back to the Spin Dashboard HTTP API on port 80 if OPC is unreachable on the hotspot. LatestResult final torque (Nm), final angle (°), and insertion depth (mm) map into the Atornillado UI with Live / Stale / Unavailable. Those values are not taken from the UR or PLC. The Atornillado view shows the last OPC UA error.
 
+Dashboard shows the PCB overlay for screws 1–17. Title `Screw #N` comes from CompactLogix `HMI_BOLT_TRACKER` (`process.bolt` in `plc.tagMap`). Live Spin torque / angle / depth sit beside the title. The current screw is yellow; after a Spin result it turns green only when all three values are inside the one global min/max window in Settings (`process.screwLimits`), otherwise red. Pending screws stay grey. Start / Stop / Reset are unchanged.
+
 Default `robot.ip` is `192.168.37.105` (lab UR12e). Default `plc.ip` is `192.168.37.10` (lab CompactLogix). An empty IP does not open sockets.
 
 ## Build

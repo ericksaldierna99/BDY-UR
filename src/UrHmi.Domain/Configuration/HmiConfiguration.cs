@@ -1,4 +1,5 @@
 using UrHmi.Domain.Plc;
+using UrHmi.Domain.Process;
 
 namespace UrHmi.Domain.Configuration;
 
@@ -7,6 +8,7 @@ public sealed record HmiConfiguration(
     PlcConfiguration Plc,
     ToolsConfiguration Tools,
     UiConfiguration Ui,
+    ProcessConfiguration Process,
     bool SafeMode = false)
 {
     public const string DefaultRobotIp = "192.168.37.105";
@@ -30,7 +32,13 @@ public sealed record HmiConfiguration(
                 TagMap: PlcTagMap.Placeholder),
             new ToolsConfiguration(SelectedId: null, Enabled: Array.Empty<string>()),
             new UiConfiguration(Theme: "industrial"),
+            ProcessConfiguration.CreateDefault(),
             SafeMode: safeMode);
+}
+
+public sealed record ProcessConfiguration(ScrewLimits ScrewLimits)
+{
+    public static ProcessConfiguration CreateDefault() => new(ScrewLimits.CreateDefault());
 }
 
 public sealed record RobotConfiguration(

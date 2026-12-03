@@ -78,6 +78,33 @@ public sealed class EthernetIpPlcChannelTests
     }
 
     [Fact]
+    public async Task Reads_dint_bolt_tracker()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var plc = new CompactLogixTestPlc();
+        plc.Tags["HMI_BOLT_TRACKER"] = 7;
+        var server = ServeAsync(listener, plc);
+
+        await using var channel = new EthernetIpPlcChannel(
+            WithLoopbackMap(),
+            NullLogger<EthernetIpPlcChannel>.Instance);
+        var snapshots = new List<PlcSnapshot>();
+        using var sub = channel.Snapshots.Subscribe(new Collector(snapshots));
+
+        await channel.ConnectAsync(IPAddress.Loopback.ToString(), port);
+        await channel.ReadProcessAsync();
+        await channel.DisconnectAsync();
+        listener.Stop();
+        await server;
+
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal(7, snapshot.Tags.Value![PlcLogicalKeys.ProcessBolt].Value);
+        Assert.Equal(Freshness.Live, snapshot.Tags.Value[PlcLogicalKeys.ProcessBolt].Freshness);
+    }
+
+    [Fact]
     public async Task Missing_cip_tag_is_unavailable_and_does_not_drop_the_session()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

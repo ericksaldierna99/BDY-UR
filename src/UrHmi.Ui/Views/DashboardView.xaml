@@ -44,9 +44,66 @@
                 CornerRadius="6"
                 Margin="4"
                 Padding="8">
-          <Image Source="pack://application:,,,/UrHmi.Ui;component/Assets/ur-robot.png"
-                 Stretch="Uniform"
-                 RenderOptions.BitmapScalingMode="HighQuality" />
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <DockPanel LastChildFill="True" Margin="4,0,4,8">
+              <UniformGrid DockPanel.Dock="Right"
+                           Columns="3"
+                           Margin="12,0,0,0"
+                           VerticalAlignment="Center">
+                <StackPanel Margin="8,0">
+                  <TextBlock Style="{DynamicResource OverlayMetricLabelStyle}" Text="Torque" />
+                  <TextBlock Style="{DynamicResource OverlayMetricValueStyle}" Text="{Binding TorqueText}" />
+                  <TextBlock Style="{DynamicResource OverlayMetricUnitStyle}" Text="Nm" />
+                </StackPanel>
+                <StackPanel Margin="8,0">
+                  <TextBlock Style="{DynamicResource OverlayMetricLabelStyle}" Text="Angle" />
+                  <TextBlock Style="{DynamicResource OverlayMetricValueStyle}" Text="{Binding AngleText}" />
+                  <TextBlock Style="{DynamicResource OverlayMetricUnitStyle}" Text="°" />
+                </StackPanel>
+                <StackPanel Margin="8,0">
+                  <TextBlock Style="{DynamicResource OverlayMetricLabelStyle}" Text="Depth" />
+                  <TextBlock Style="{DynamicResource OverlayMetricValueStyle}" Text="{Binding DepthText}" />
+                  <TextBlock Style="{DynamicResource OverlayMetricUnitStyle}" Text="mm" />
+                </StackPanel>
+              </UniformGrid>
+              <TextBlock Style="{DynamicResource OverlayTitleStyle}"
+                         Text="{Binding ScrewTitleText}"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+            <Viewbox Grid.Row="1" Stretch="Uniform">
+              <Grid Width="1024" Height="477">
+                <Image Source="pack://application:,,,/UrHmi.Ui;component/Assets/pcb-screws-17.jpg"
+                       Stretch="Fill"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <ItemsControl ItemsSource="{Binding Screws}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <Canvas Width="1024" Height="477" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                      <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                      <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                    </Style>
+                  </ItemsControl.ItemContainerStyle>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Width="44" Height="44">
+                        <Ellipse Style="{DynamicResource OverlayScrewEllipseStyle}" />
+                        <TextBlock Style="{DynamicResource OverlayScrewNumberStyle}"
+                                   Text="{Binding Number}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </Viewbox>
+          </Grid>
         </Border>
         <Grid Grid.Column="1" Margin="4">
           <Grid.RowDefinitions>

@@ -1,6 +1,7 @@
 using System.Net;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
+using UrHmi.Domain.Process;
 
 namespace UrHmi.Application.Configuration;
 
@@ -61,6 +62,7 @@ public sealed class HmiConfigurationValidator
         }
 
         ValidateTools(configuration.Tools, errors);
+        ValidateScrewLimits(configuration.Process.ScrewLimits, errors);
 
         return errors;
     }
@@ -75,6 +77,27 @@ public sealed class HmiConfigurationValidator
         if (!tools.Enabled.Contains(tools.SelectedId, StringComparer.Ordinal))
         {
             errors.Add("tools.selectedId must be included in tools.enabled.");
+        }
+    }
+
+    private static void ValidateScrewLimits(ScrewLimits limits, List<string> errors)
+    {
+        ValidateRange(limits.TorqueNmMin, limits.TorqueNmMax, "process.screwLimits.torqueNm", errors);
+        ValidateRange(limits.AngleDegMin, limits.AngleDegMax, "process.screwLimits.angleDeg", errors);
+        ValidateRange(limits.DepthMmMin, limits.DepthMmMax, "process.screwLimits.depthMm", errors);
+    }
+
+    private static void ValidateRange(double min, double max, string path, List<string> errors)
+    {
+        if (!double.IsFinite(min) || !double.IsFinite(max))
+        {
+            errors.Add($"{path} must be finite.");
+            return;
+        }
+
+        if (min > max)
+        {
+            errors.Add($"{path} min must be less than or equal to max.");
         }
     }
 

@@ -1,5 +1,6 @@
 using UrHmi.Application.Tools;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Process;
 using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Application.Tests;
@@ -55,6 +56,30 @@ public sealed class ToolCatalogTests
     }
 
     [Fact]
+    public void Enabled_modules_are_activated_and_tightening_is_null_without_a_plugin()
+    {
+        var tool = new FakeTool("alpha", "Alpha");
+        var catalog = new ToolCatalog(
+            [tool],
+            new ToolsConfiguration("alpha", ["alpha"]));
+
+        Assert.Equal(1, tool.ActivateCalls);
+        Assert.Same(NullTighteningTelemetry.Instance, catalog.Tightening);
+    }
+
+    [Fact]
+    public void Enabled_tightening_module_is_exposed_without_naming_screwdriver()
+    {
+        var tool = new FakeTightening("cell-tool");
+        var catalog = new ToolCatalog(
+            [tool],
+            new ToolsConfiguration("cell-tool", ["cell-tool"]));
+
+        Assert.Same(tool, catalog.Tightening);
+        Assert.Equal(1, tool.ActivateCalls);
+    }
+
+    [Fact]
     public void Catalog_does_not_depend_on_a_screwdriver_type()
     {
         var application = typeof(ToolCatalog).Assembly;
@@ -78,7 +103,32 @@ public sealed class ToolCatalogTests
 
         public IReadOnlyList<string> RequiredPlcTags => [];
 
+        public int ActivateCalls { get; private set; }
+
         public object CreateViewModel(IToolHost host) => new object();
+
+        public void Activate() => ActivateCalls++;
+    }
+
+    private sealed class FakeTightening : IToolModule, ITighteningTelemetry
+    {
+        public FakeTightening(string id) => Id = id;
+
+        public string Id { get; }
+
+        public string DisplayName => Id;
+
+        public IReadOnlyList<string> RequiredPlcTags => [];
+
+        public int ActivateCalls { get; private set; }
+
+        public TighteningSnapshot Current => TighteningSnapshot.Unavailable();
+
+        public IObservable<TighteningSnapshot> Snapshots => NullTighteningTelemetry.Instance.Snapshots;
+
+        public object CreateViewModel(IToolHost host) => new object();
+
+        public void Activate() => ActivateCalls++;
     }
 
     private sealed class FakeViewFactory : IToolViewFactory

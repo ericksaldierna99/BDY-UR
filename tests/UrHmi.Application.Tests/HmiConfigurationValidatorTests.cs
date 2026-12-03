@@ -1,6 +1,7 @@
 using UrHmi.Application.Configuration;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
+using UrHmi.Domain.Process;
 
 namespace UrHmi.Application.Tests;
 
@@ -103,6 +104,20 @@ public sealed class HmiConfigurationValidatorTests
         };
 
         Assert.Empty(_validator.Validate(config));
+    }
+
+    [Fact]
+    public void Inverted_screw_limits_are_rejected()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Process = new ProcessConfiguration(
+                ScrewLimits.CreateDefault() with { TorqueNmMin = 12, TorqueNmMax = 1 })
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("process.screwLimits.torqueNm", StringComparison.Ordinal));
     }
 
     [Fact]

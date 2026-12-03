@@ -14,6 +14,23 @@
       <WrapPanel>
         <Border Style="{DynamicResource DeviceCardStyle}">
           <StackPanel>
+            <TextBlock Style="{DynamicResource DeviceCardTitleStyle}" Text="Screw limits" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Torque min (Nm)" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding TorqueMinText, Mode=OneWay}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Torque max (Nm)" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding TorqueMaxText, Mode=OneWay}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Angle min (°)" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding AngleMinText, Mode=OneWay}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Angle max (°)" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding AngleMaxText, Mode=OneWay}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Depth min (mm)" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding DepthMinText, Mode=OneWay}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Depth max (mm)" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding DepthMaxText, Mode=OneWay}" />
+          </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource DeviceCardStyle}">
+          <StackPanel>
             <TextBlock Style="{DynamicResource DeviceCardTitleStyle}" Text="Robot" />
             <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="IP" />
             <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding RobotIp, Mode=OneWay}" />

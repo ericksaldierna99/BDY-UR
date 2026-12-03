@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 
 namespace UrHmi.Infrastructure.Config;
 
@@ -133,6 +134,7 @@ public sealed class JsonFileConfigStore : IConfigStore
         public PlcJson Plc { get; init; } = new();
         public ToolsJson Tools { get; init; } = new();
         public UiJson Ui { get; init; } = new();
+        public ProcessJson? Process { get; init; }
 
         public HmiConfiguration ToDomain() =>
             new(
@@ -153,7 +155,8 @@ public sealed class JsonFileConfigStore : IConfigStore
                         : Plc.Controller,
                     (Plc.TagMap ?? new PlcTagMapJson()).ToDomain()),
                 new ToolsConfiguration(Tools.SelectedId, Tools.Enabled ?? Array.Empty<string>()),
-                new UiConfiguration(Ui.Theme));
+                new UiConfiguration(Ui.Theme),
+                (Process ?? new ProcessJson()).ToDomain());
 
         public static HmiJsonDocument FromDomain(HmiConfiguration configuration) =>
             new()
@@ -194,7 +197,8 @@ public sealed class JsonFileConfigStore : IConfigStore
                     SelectedId = configuration.Tools.SelectedId,
                     Enabled = configuration.Tools.Enabled.ToArray()
                 },
-                Ui = new UiJson { Theme = configuration.Ui.Theme }
+                Ui = new UiJson { Theme = configuration.Ui.Theme },
+                Process = ProcessJson.FromDomain(configuration.Process)
             };
     }
 
@@ -298,5 +302,39 @@ public sealed class JsonFileConfigStore : IConfigStore
     private sealed class UiJson
     {
         public string Theme { get; init; } = "industrial";
+    }
+
+    private sealed class ProcessJson
+    {
+        public ScrewLimitsJson ScrewLimits { get; init; } = new();
+
+        public ProcessConfiguration ToDomain() => new(ScrewLimits.ToDomain());
+
+        public static ProcessJson FromDomain(ProcessConfiguration process) =>
+            new() { ScrewLimits = ScrewLimitsJson.FromDomain(process.ScrewLimits) };
+    }
+
+    private sealed class ScrewLimitsJson
+    {
+        public double TorqueNmMin { get; init; } = 0;
+        public double TorqueNmMax { get; init; } = 10;
+        public double AngleDegMin { get; init; } = 0;
+        public double AngleDegMax { get; init; } = 360;
+        public double DepthMmMin { get; init; } = 0;
+        public double DepthMmMax { get; init; } = 20;
+
+        public ScrewLimits ToDomain() =>
+            new(TorqueNmMin, TorqueNmMax, AngleDegMin, AngleDegMax, DepthMmMin, DepthMmMax);
+
+        public static ScrewLimitsJson FromDomain(ScrewLimits limits) =>
+            new()
+            {
+                TorqueNmMin = limits.TorqueNmMin,
+                TorqueNmMax = limits.TorqueNmMax,
+                AngleDegMin = limits.AngleDegMin,
+                AngleDegMax = limits.AngleDegMax,
+                DepthMmMin = limits.DepthMmMin,
+                DepthMmMax = limits.DepthMmMax
+            };
     }
 }

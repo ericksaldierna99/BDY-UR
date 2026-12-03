@@ -1,9 +1,11 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Application.Observables;
 using UrHmi.Application.Telemetry;
 using UrHmi.Domain;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 using UrHmi.Presentation.Shell;
 
@@ -55,6 +57,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         : Configuration.Plc.Ip;
 
     public string PlcTransport => Configuration.Plc.Transport;
+
+    public string TorqueMinText => FormatLimit(Limits.TorqueNmMin, "0.00");
+
+    public string TorqueMaxText => FormatLimit(Limits.TorqueNmMax, "0.00");
+
+    public string AngleMinText => FormatLimit(Limits.AngleDegMin, "0.0");
+
+    public string AngleMaxText => FormatLimit(Limits.AngleDegMax, "0.0");
+
+    public string DepthMinText => FormatLimit(Limits.DepthMmMin, "0.00");
+
+    public string DepthMaxText => FormatLimit(Limits.DepthMmMax, "0.00");
+
+    private ScrewLimits Limits => Configuration.Process.ScrewLimits;
 
     public string Notice =>
         "Connection diagnostics are available. Applying IP/interval edits, permissions, and secret storage are not in this phase. Secrets are not stored in JSON.";
@@ -165,6 +181,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             : $"ok: {string.Join(", ", probe.RtdeNegotiatedKeys)}; unavailable: {string.Join(", ", probe.RtdeRejectedKeys)}";
         ProbeSummary = probe.Summary;
     }
+
+    private static string FormatLimit(double value, string format) =>
+        value.ToString(format, CultureInfo.InvariantCulture);
 
     private void OnUi(Action action)
     {

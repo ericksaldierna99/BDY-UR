@@ -74,7 +74,10 @@ public sealed class ToolHostTests
 
         public IObservable<PlcSnapshot> Snapshots { get; } = NeverPlc.Instance;
 
-        public Task ConnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task ReadProcessAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default)
         {
@@ -92,6 +95,9 @@ public sealed class ToolHostTests
         public PlcSnapshot Current { get; } = PlcSnapshot.Empty(DateTimeOffset.UtcNow);
 
         public IObservable<PlcSnapshot> Snapshots { get; } = NeverPlc.Instance;
+
+        public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new WriteResult(WriteOutcome.Rejected, request.CorrelationId, "unused"));
     }
 
     private sealed class StubRobotTelemetry : IRobotTelemetry

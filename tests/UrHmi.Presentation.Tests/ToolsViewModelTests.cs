@@ -164,6 +164,9 @@ public sealed class ToolsViewModelTests
 
         public IObservable<PlcSnapshot> Snapshots => new Source(this);
 
+        public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new WriteResult(WriteOutcome.Rejected, request.CorrelationId, "unused"));
+
         public void Publish(PlcSnapshot snapshot)
         {
             Current = snapshot;
