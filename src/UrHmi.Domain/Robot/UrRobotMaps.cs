@@ -77,6 +77,24 @@ public static class UrRobotMaps
         return status;
     }
 
+    /// <summary>
+    /// Protective Stop, Guard Stop, and neighboring recover-to-NORMAL states.
+    /// Emergency stop, fault, and violation are not included.
+    /// </summary>
+    public static bool NeedsSafetyRecovery(string? safetyStatus)
+    {
+        if (string.IsNullOrWhiteSpace(safetyStatus))
+        {
+            return false;
+        }
+
+        return safetyStatus.Equals("PROTECTIVE_STOP", StringComparison.OrdinalIgnoreCase)
+            || safetyStatus.Equals("SAFEGUARD_STOP", StringComparison.OrdinalIgnoreCase)
+            || safetyStatus.Equals("AUTOMATIC_MODE_SAFEGUARD_STOP", StringComparison.OrdinalIgnoreCase)
+            || safetyStatus.Equals("SYSTEM_THREE_POSITION_ENABLING_STOP", StringComparison.OrdinalIgnoreCase)
+            || safetyStatus.Equals("RECOVERY", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool IsIdentifiedFault(string? safetyStatus)
     {
         if (string.IsNullOrWhiteSpace(safetyStatus))

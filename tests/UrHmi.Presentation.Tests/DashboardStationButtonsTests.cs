@@ -15,14 +15,14 @@ namespace UrHmi.Presentation.Tests;
 public sealed class DashboardStationButtonsTests
 {
     [Fact]
-    public void Start_is_enabled_when_not_running_stop_and_reset_are_not()
+    public void Start_is_enabled_when_not_running_stop_is_not_reset_stays_enabled()
     {
         using var sut = CreateViewModel(running: false);
 
         Assert.False(sut.IsStationRunning);
         Assert.True(sut.StartStationCommand.CanExecute(null));
         Assert.False(sut.StopStationCommand.CanExecute(null));
-        Assert.False(sut.ResetStationCommand.CanExecute(null));
+        Assert.True(sut.ResetStationCommand.CanExecute(null));
     }
 
     [Fact]
@@ -50,27 +50,70 @@ public sealed class DashboardStationButtonsTests
     }
 
     [Fact]
-    public async Task Stop_writes_button_stop_pulse()
+    public async Task Stop_pulses_plc_and_halts_the_ur_program()
     {
         var plc = new RecordingPlcTelemetry(Snapshot(running: true));
-        using var sut = CreateViewModel(plc);
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot());
 
         await sut.StopStationCommand.ExecuteAsync(null);
 
         var write = Assert.Single(plc.Writes);
         Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonStop]);
+        Assert.Equal(["stop"], jog.Actions);
     }
 
     [Fact]
-    public async Task Reset_writes_button_reset_pulse()
+    public async Task Reset_when_not_running_pulses_plc_and_halts_without_initialize()
     {
-        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
-        using var sut = CreateViewModel(plc);
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
 
+        Assert.True(sut.ResetStationCommand.CanExecute(null));
         await sut.ResetStationCommand.ExecuteAsync(null);
 
         var write = Assert.Single(plc.Writes);
         Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonReset]);
+        Assert.Equal(["stop"], jog.Actions);
+    }
+
+    [Fact]
+    public async Task Reset_on_protective_stop_initializes_after_program_halt()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("PROTECTIVE_STOP"));
+
+        await sut.ResetStationCommand.ExecuteAsync(null);
+
+        Assert.Equal(true, Assert.Single(plc.Writes).Tags[PlcLogicalKeys.ButtonReset]);
+        Assert.Equal(["stop", "initialize"], jog.Actions);
+    }
+
+    [Fact]
+    public async Task Reset_on_safeguard_stop_initializes()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("SAFEGUARD_STOP"));
+
+        await sut.ResetStationCommand.ExecuteAsync(null);
+
+        Assert.Equal(["stop", "initialize"], jog.Actions);
+    }
+
+    [Fact]
+    public async Task Start_does_not_stop_or_initialize_the_robot()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("PROTECTIVE_STOP"));
+
+        await sut.StartStationCommand.ExecuteAsync(null);
+
+        Assert.Equal(true, Assert.Single(plc.Writes).Tags[PlcLogicalKeys.ButtonStart]);
+        Assert.Empty(jog.Actions);
     }
 
     [Fact]
@@ -110,33 +153,53 @@ public sealed class DashboardStationButtonsTests
         Assert.True(sut.IsStationRunning);
         Assert.False(sut.StartStationCommand.CanExecute(null));
         Assert.True(sut.StopStationCommand.CanExecute(null));
+        Assert.True(sut.ResetStationCommand.CanExecute(null));
     }
 
     private static DashboardViewModel CreateViewModel(bool running) =>
         CreateViewModel(new RecordingPlcTelemetry(Snapshot(running)));
 
-    private static DashboardViewModel CreateViewModel(RecordingPlcTelemetry plc, QuietPrompt? prompt = null)
+    private static DashboardViewModel CreateViewModel(
+        RecordingPlcTelemetry plc,
+        QuietPrompt? prompt = null,
+        RecordingJog? jog = null,
+        RobotSnapshot? robot = null)
     {
-        var now = DateTimeOffset.UtcNow;
         return new DashboardViewModel(
-            new StubRobotTelemetry(new RobotSnapshot(
-                now,
-                ChannelHealth.Disconnected(ChannelIds.RobotDashboard),
-                ChannelHealth.Disconnected(ChannelIds.RobotRtde),
-                TimedValue<string>.Unavailable(),
-                TimedValue<string>.Unavailable(),
-                TimedValue<string>.Unavailable(),
-                TimedValue<string>.Unavailable(),
-                TimedValue<string>.Unavailable(),
-                TimedValue<TcpPose>.Unavailable(),
-                TimedValue<JointPose>.Unavailable(),
-                TimedValue<double>.Unavailable(),
-                null)),
+            new StubRobotTelemetry(robot ?? DisconnectedRobot()),
             plc,
             new StubAlarms(),
-            new IdleJog(),
+            jog ?? new RecordingJog(),
             prompt ?? new QuietPrompt(),
             new ImmediateDispatcher());
+    }
+
+    private static RobotSnapshot DisconnectedRobot(string? safety = null) =>
+        Robot(LinkState.Disconnected, safety);
+
+    private static RobotSnapshot LinkedRobot(string safety = "NORMAL") =>
+        Robot(LinkState.Connected, safety);
+
+    private static RobotSnapshot Robot(LinkState dashboard, string? safety)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new RobotSnapshot(
+            now,
+            dashboard == LinkState.Connected
+                ? new ChannelHealth(ChannelIds.RobotDashboard, LinkState.Connected, now, TimeSpan.Zero, null)
+                : ChannelHealth.Disconnected(ChannelIds.RobotDashboard),
+            ChannelHealth.Disconnected(ChannelIds.RobotRtde),
+            TimedValue<string>.Unavailable(),
+            TimedValue<string>.Unavailable(),
+            TimedValue<string>.Unavailable(),
+            safety is null
+                ? TimedValue<string>.Unavailable()
+                : TimedValue<string>.Live(safety, now),
+            TimedValue<string>.Unavailable(),
+            TimedValue<TcpPose>.Unavailable(),
+            TimedValue<JointPose>.Unavailable(),
+            TimedValue<double>.Unavailable(),
+            null);
     }
 
     private static PlcSnapshot Snapshot(bool running)
@@ -205,8 +268,10 @@ public sealed class DashboardStationButtonsTests
         }
     }
 
-    private sealed class IdleJog : IRobotJogService
+    private sealed class RecordingJog : IRobotJogService
     {
+        public List<string> Actions { get; } = [];
+
         public IReadOnlyList<SavedJogPose> Slots { get; } = SavedJogPose.EmptySlots();
 
         public bool IsFreedriveActive => false;
@@ -222,8 +287,17 @@ public sealed class DashboardStationButtonsTests
         public Task<JogResult> InitializeAsync(
             RobotSnapshot snapshot,
             Action<string>? progress = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(JogResult.Ok("unused"));
+            CancellationToken cancellationToken = default)
+        {
+            Actions.Add("initialize");
+            return Task.FromResult(JogResult.Ok("initialized"));
+        }
+
+        public Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
+        {
+            Actions.Add("stop");
+            return Task.FromResult(JogResult.Ok("Stopped"));
+        }
 
         public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
             Task.FromResult(JogResult.Ok("unused"));

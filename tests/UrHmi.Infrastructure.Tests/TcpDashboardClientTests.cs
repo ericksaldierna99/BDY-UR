@@ -26,6 +26,7 @@ public sealed class TcpDashboardClientTests
         var power = await client.PowerOnAsync();
         var brakes = await client.BrakeReleaseAsync();
         var remote = await client.IsInRemoteControlAsync();
+        var stop = await client.StopAsync();
         await client.DisconnectAsync();
         listener.Stop();
         await server;
@@ -38,6 +39,7 @@ public sealed class TcpDashboardClientTests
         Assert.Equal("Powering on", power.Value);
         Assert.Equal("Brake releasing", brakes.Value);
         Assert.Equal("true", remote.Value);
+        Assert.Equal("Stopped", stop.Value);
     }
 
     private static async Task ServeAsync(TcpListener listener)
@@ -63,6 +65,7 @@ public sealed class TcpDashboardClientTests
                 "power on" => "Powering on\n",
                 "brake release" => "Brake releasing\n",
                 "unlock protective stop" => "Protective stop releasing\n",
+                "stop" => "Stopped\n",
                 "is in remote control" => "true\n",
                 "brakeRelease" => "could not understand 'brakeRelease'\n",
                 "powerOn" => "could not understand 'powerOn'\n",

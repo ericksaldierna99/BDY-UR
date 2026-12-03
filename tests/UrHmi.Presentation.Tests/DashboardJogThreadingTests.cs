@@ -213,6 +213,9 @@ public sealed class DashboardJogThreadingTests
             return Task.Run(() => JogResult.Ok("Robot initialized."), cancellationToken);
         }
 
+        public Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("Stopped"));
+
         public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
         {
             IsFreedriveActive = true;

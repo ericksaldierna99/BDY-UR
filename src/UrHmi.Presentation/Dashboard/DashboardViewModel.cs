@@ -481,23 +481,51 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanStartStation))]
-    private Task StartStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonStart, "Start");
+    private Task StartStationAsync() =>
+        RunStationCommandAsync(PlcLogicalKeys.ButtonStart, "Start");
 
     [RelayCommand(CanExecute = nameof(CanStopStation))]
-    private Task StopStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonStop, "Stop");
+    private Task StopStationAsync() =>
+        RunStationCommandAsync(PlcLogicalKeys.ButtonStop, "Stop", stopRobot: true);
 
     [RelayCommand(CanExecute = nameof(CanResetStation))]
-    private Task ResetStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonReset, "Reset");
+    private Task ResetStationAsync() =>
+        RunStationCommandAsync(PlcLogicalKeys.ButtonReset, "Reset", stopRobot: true, recoverSafety: true);
 
     private bool CanStartStation() => !IsStationRunning && !IsStationCommandBusy;
 
     private bool CanStopStation() => IsStationRunning && !IsStationCommandBusy;
 
-    private bool CanResetStation() => IsStationRunning && !IsStationCommandBusy;
+    private bool CanResetStation() => !IsStationCommandBusy;
+
+    private async Task RunStationCommandAsync(
+        string logicalKey,
+        string title,
+        bool stopRobot = false,
+        bool recoverSafety = false)
+    {
+        await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
+        try
+        {
+            await PulseStationAsync(logicalKey, title).ConfigureAwait(false);
+            if (stopRobot)
+            {
+                await StopUrProgramAsync().ConfigureAwait(false);
+            }
+
+            if (recoverSafety)
+            {
+                await RecoverSafetyIfNeededAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await _dispatcher.InvokeAsync(() => IsStationCommandBusy = false).ConfigureAwait(false);
+        }
+    }
 
     private async Task PulseStationAsync(string logicalKey, string title)
     {
-        await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
         try
         {
             var result = await _plc.WriteAsync(
@@ -517,9 +545,30 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         {
             await _dispatcher.InvokeAsync(() => PlcConnection.ApplyLastError(ex.Message)).ConfigureAwait(false);
         }
-        finally
+    }
+
+    private async Task StopUrProgramAsync()
+    {
+        var result = await _jog.StopProgramAsync(_robot.Current).ConfigureAwait(false);
+        if (!result.Succeeded)
         {
-            await _dispatcher.InvokeAsync(() => IsStationCommandBusy = false).ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(result.Message)).ConfigureAwait(false);
+        }
+    }
+
+    private async Task RecoverSafetyIfNeededAsync()
+    {
+        var snapshot = _robot.Current;
+        if (!UrRobotMaps.NeedsSafetyRecovery(snapshot.SafetyStatus.Value)
+            || !RobotJogService.IsLinked(snapshot))
+        {
+            return;
+        }
+
+        var result = await _jog.InitializeAsync(snapshot).ConfigureAwait(false);
+        if (!result.Succeeded)
+        {
+            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(result.Message)).ConfigureAwait(false);
         }
     }
 

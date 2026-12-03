@@ -223,6 +223,32 @@ public sealed class RobotJogService : IRobotJogService
         return JogResult.Ok("Robot initialized: power on, booting complete, RUNNING, brakes released, safety NORMAL.");
     }
 
+    public async Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        StopFreedrive();
+        if (!IsLinked(snapshot))
+        {
+            return JogResult.Ok("Robot is disconnected. Program stop was not sent.");
+        }
+
+        try
+        {
+            var stop = await _dashboard.StopAsync(cancellationToken).ConfigureAwait(false);
+            if (!stop.Success)
+            {
+                return JogResult.Fail(stop.Error ?? "Program stop failed.");
+            }
+
+            return JogResult.Ok(stop.Value ?? "Stopped");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Dashboard Server stop failed.");
+            return JogResult.Fail(ex.Message);
+        }
+    }
+
     public async Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);

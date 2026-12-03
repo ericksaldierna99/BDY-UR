@@ -96,6 +96,9 @@ public sealed class RobotTelemetryServiceTests
         public Task<DashboardCommandResult> BrakeReleaseAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(DashboardCommandResult.Failed("not connected"));
 
+        public Task<DashboardCommandResult> StopAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(DashboardCommandResult.Failed("not connected"));
+
         public Task<DashboardCommandResult> UnlockProtectiveStopAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(DashboardCommandResult.Failed("not connected"));
 

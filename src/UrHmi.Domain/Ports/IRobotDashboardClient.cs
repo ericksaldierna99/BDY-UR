@@ -29,6 +29,9 @@ public interface IRobotDashboardClient : IAsyncDisposable
     /// <summary>PolyScope 5.x Dashboard <c>brake release</c> (space-separated).</summary>
     Task<DashboardCommandResult> BrakeReleaseAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>PolyScope 5.x Dashboard <c>stop</c> (program halt).</summary>
+    Task<DashboardCommandResult> StopAsync(CancellationToken cancellationToken = default);
+
     /// <summary>PolyScope 5.x Dashboard <c>unlock protective stop</c> (space-separated).</summary>
     Task<DashboardCommandResult> UnlockProtectiveStopAsync(CancellationToken cancellationToken = default);
 

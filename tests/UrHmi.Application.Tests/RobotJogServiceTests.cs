@@ -123,6 +123,42 @@ public sealed class RobotJogServiceTests
     }
 
     [Fact]
+    public async Task Stop_program_sends_dashboard_stop_when_linked()
+    {
+        var sut = CreateSut(out var urScript, out _, out var dashboard);
+        urScript.Programs.Add("held");
+
+        var result = await sut.StopProgramAsync(Snapshot(LinkState.Connected, LinkState.Disconnected));
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("stop", dashboard.Commands);
+        Assert.Equal(1, urScript.CloseCalls);
+    }
+
+    [Fact]
+    public async Task Stop_program_skips_dashboard_when_disconnected()
+    {
+        var sut = CreateSut(out _, out _, out var dashboard);
+
+        var result = await sut.StopProgramAsync(Snapshot(LinkState.Disconnected, LinkState.Disconnected));
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("disconnected", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(dashboard.Commands);
+    }
+
+    [Fact]
+    public async Task Stop_program_does_not_require_permission()
+    {
+        var sut = CreateSut(out _, out _, out var dashboard, permitted: false);
+
+        var result = await sut.StopProgramAsync(Snapshot(LinkState.Connected, LinkState.Disconnected));
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("stop", dashboard.Commands);
+    }
+
+    [Fact]
     public async Task Initialize_is_not_sent_when_disconnected()
     {
         var sut = CreateSut(out _, out _, out var dashboard);
@@ -506,6 +542,12 @@ public sealed class RobotJogServiceTests
         {
             Commands.Add("brake release");
             return Task.FromResult(DashboardCommandResult.Ok("Brake releasing", "Brake releasing"));
+        }
+
+        public Task<DashboardCommandResult> StopAsync(CancellationToken cancellationToken = default)
+        {
+            Commands.Add("stop");
+            return Task.FromResult(DashboardCommandResult.Ok("Stopped", "Stopped"));
         }
 
         public Task<DashboardCommandResult> UnlockProtectiveStopAsync(CancellationToken cancellationToken = default)

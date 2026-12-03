@@ -10,6 +10,9 @@ internal static class DashboardProtocol
     /// <summary>PolyScope 5.x Dashboard Server command. Space-separated; not camelCase.</summary>
     public const string BrakeReleaseCommand = "brake release";
 
+    /// <summary>PolyScope 5.x Dashboard Server command. Program halt.</summary>
+    public const string StopCommand = "stop";
+
     /// <summary>PolyScope 5.x Dashboard Server command. Space-separated; not camelCase.</summary>
     public const string UnlockProtectiveStopCommand = "unlock protective stop";
 

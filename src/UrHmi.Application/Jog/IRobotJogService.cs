@@ -17,6 +17,12 @@ public interface IRobotJogService
         Action<string>? progress = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Halt the loaded UR program via Dashboard Server <c>stop</c>.
+    /// Does not require permission. Skips when the robot is disconnected.
+    /// </summary>
+    Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
+
     bool IsFreedriveActive { get; }
 
     Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
