@@ -28,7 +28,8 @@
         { "key": "process.running", "cipTag": "Hmi_StsRunning", "type": "BOOL", "elements": 1, "pulseMs": 0 },
         { "key": "process.faulted", "cipTag": "Hmi_StsFaulted", "type": "BOOL", "elements": 1, "pulseMs": 0 },
         { "key": "process.ready", "cipTag": "Hmi_StsReady", "type": "BOOL", "elements": 1, "pulseMs": 0 },
-        { "key": "process.tracker", "cipTag": "ROBOT_HMI_TRACKER", "type": "DINT", "elements": 1, "pulseMs": 0 }
+        { "key": "process.tracker", "cipTag": "ROBOT_HMI_TRACKER", "type": "DINT", "elements": 1, "pulseMs": 0 },
+        { "key": "process.bolt", "cipTag": "HMI_BOLT_TRACKER", "type": "DINT", "elements": 1, "pulseMs": 0 }
       ],
       "writes": [
         { "key": "button.start", "cipTag": "Hmi_CmdStart", "type": "BOOL", "elements": 1, "pulseMs": 200 },
@@ -38,10 +39,27 @@
     }
   },
   "tools": {
-    "selectedId": null,
-    "enabled": []
+    "selectedId": "screwdriver",
+    "enabled": [
+      "screwdriver"
+    ]
   },
   "ui": {
     "theme": "industrial"
+  },
+  "process": {
+    "screwLimits": {
+      "torqueNmMin": 0,
+      "torqueNmMax": 10,
+      "angleDegMin": 0,
+      "angleDegMax": 360,
+      "depthMmMin": 0,
+      "depthMmMax": 20
+    },
+    "homeSlot": 1,
+    "home": {
+      "joints": null,
+      "tcp": null
+    }
   }
 }

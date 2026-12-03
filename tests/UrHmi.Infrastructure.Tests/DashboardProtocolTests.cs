@@ -46,6 +46,7 @@ public sealed class DashboardProtocolTests
 
         Assert.Equal("power on", DashboardProtocol.PowerOnCommand);
         Assert.Equal("brake release", DashboardProtocol.BrakeReleaseCommand);
+        Assert.Equal("stop", DashboardProtocol.StopCommand);
         Assert.Equal("unlock protective stop", DashboardProtocol.UnlockProtectiveStopCommand);
         Assert.Equal("is in remote control", DashboardProtocol.IsInRemoteControlCommand);
         Assert.True(ok.Success);

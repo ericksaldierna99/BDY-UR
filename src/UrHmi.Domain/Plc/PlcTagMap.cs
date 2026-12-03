@@ -10,7 +10,8 @@ public sealed record PlcTagMap(
             new PlcTagBinding(PlcLogicalKeys.ProcessRunning, "Hmi_StsRunning", "BOOL"),
             new PlcTagBinding(PlcLogicalKeys.ProcessFaulted, "Hmi_StsFaulted", "BOOL"),
             new PlcTagBinding(PlcLogicalKeys.ProcessReady, "Hmi_StsReady", "BOOL"),
-            new PlcTagBinding(PlcLogicalKeys.ProcessTracker, "ROBOT_HMI_TRACKER", "DINT")
+            new PlcTagBinding(PlcLogicalKeys.ProcessTracker, "ROBOT_HMI_TRACKER", "DINT"),
+            new PlcTagBinding(PlcLogicalKeys.ProcessBolt, "HMI_BOLT_TRACKER", "DINT")
         ],
         Writes:
         [

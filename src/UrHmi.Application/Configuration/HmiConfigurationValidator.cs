@@ -1,6 +1,8 @@
 using System.Net;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
+using UrHmi.Domain.Process;
+using UrHmi.Domain.Robot;
 
 namespace UrHmi.Application.Configuration;
 
@@ -60,7 +62,48 @@ public sealed class HmiConfigurationValidator
             errors.Add("ui.theme is required.");
         }
 
+        ValidateTools(configuration.Tools, errors);
+        ValidateScrewLimits(configuration.Process.ScrewLimits, errors);
+        if (configuration.Process.HomeSlot is < 1 or > SavedJogPose.SlotCount)
+        {
+            errors.Add($"process.homeSlot must be between 1 and {SavedJogPose.SlotCount}.");
+        }
+
         return errors;
+    }
+
+    private static void ValidateTools(ToolsConfiguration tools, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(tools.SelectedId))
+        {
+            return;
+        }
+
+        if (!tools.Enabled.Contains(tools.SelectedId, StringComparer.Ordinal))
+        {
+            errors.Add("tools.selectedId must be included in tools.enabled.");
+        }
+    }
+
+    private static void ValidateScrewLimits(ScrewLimits limits, List<string> errors)
+    {
+        ValidateRange(limits.TorqueNmMin, limits.TorqueNmMax, "process.screwLimits.torqueNm", errors);
+        ValidateRange(limits.AngleDegMin, limits.AngleDegMax, "process.screwLimits.angleDeg", errors);
+        ValidateRange(limits.DepthMmMin, limits.DepthMmMax, "process.screwLimits.depthMm", errors);
+    }
+
+    private static void ValidateRange(double min, double max, string path, List<string> errors)
+    {
+        if (!double.IsFinite(min) || !double.IsFinite(max))
+        {
+            errors.Add($"{path} must be finite.");
+            return;
+        }
+
+        if (min > max)
+        {
+            errors.Add($"{path} min must be less than or equal to max.");
+        }
     }
 
     private static void ValidateOptionalIp(string ip, string path, List<string> errors)

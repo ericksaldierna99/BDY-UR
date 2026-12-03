@@ -111,6 +111,9 @@ public sealed class TcpDashboardClient : IRobotDashboardClient
     public Task<DashboardCommandResult> BrakeReleaseAsync(CancellationToken cancellationToken = default) =>
         SendAsync(DashboardProtocol.BrakeReleaseCommand, DashboardProtocol.ParseCommandAck, cancellationToken);
 
+    public Task<DashboardCommandResult> StopAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(DashboardProtocol.StopCommand, DashboardProtocol.ParseCommandAck, cancellationToken);
+
     public Task<DashboardCommandResult> UnlockProtectiveStopAsync(CancellationToken cancellationToken = default) =>
         SendAsync(DashboardProtocol.UnlockProtectiveStopCommand, DashboardProtocol.ParseCommandAck, cancellationToken);
 

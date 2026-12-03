@@ -24,6 +24,20 @@ public sealed class UrRobotMapsTests
         Assert.Equal(expected, UrRobotMaps.SafetyStatusName(code));
     }
 
+    [Theory]
+    [InlineData("PROTECTIVE_STOP", true)]
+    [InlineData("SAFEGUARD_STOP", true)]
+    [InlineData("AUTOMATIC_MODE_SAFEGUARD_STOP", true)]
+    [InlineData("RECOVERY", true)]
+    [InlineData("NORMAL", false)]
+    [InlineData("FAULT", false)]
+    [InlineData("SYSTEM_EMERGENCY_STOP", false)]
+    [InlineData(null, false)]
+    public void Safety_recovery_covers_protective_and_guard_stops(string? safety, bool expected)
+    {
+        Assert.Equal(expected, UrRobotMaps.NeedsSafetyRecovery(safety));
+    }
+
     [Fact]
     public void Protective_stop_is_not_an_identified_fault()
     {

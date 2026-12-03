@@ -1,17 +1,22 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Application.Alarms;
 using UrHmi.Application.Jog;
 using UrHmi.Application.Observables;
 using UrHmi.Application.Telemetry;
+using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Alarms;
+using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Indicators;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 using UrHmi.Presentation.Shell;
+using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Presentation.Dashboard;
 
@@ -28,8 +33,12 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private readonly IAlarmStore _alarms;
     private readonly IRobotJogService _jog;
     private readonly IUserPrompt _prompt;
+    private readonly ITighteningTelemetry _tightening;
+    private readonly ScrewLimits _limits;
+    private readonly ScrewOverlayBoard _overlay = new();
     private readonly IDisposable _robotSubscription;
     private readonly IDisposable _plcSubscription;
+    private readonly IDisposable _tighteningSubscription;
     private CancellationTokenSource? _deleteHoldCts;
     private int _disposed;
 
@@ -39,7 +48,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         IAlarmStore alarms,
         IRobotJogService jog,
         IUserPrompt prompt,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        HmiConfiguration? configuration = null,
+        ITighteningTelemetry? tightening = null)
     {
         _robot = robot;
         _plc = plc;
@@ -47,6 +58,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _alarms = alarms;
         _jog = jog;
         _prompt = prompt;
+        _limits = (configuration ?? HmiConfiguration.CreateDefault()).Process.ScrewLimits;
+        _tightening = tightening ?? NullTighteningTelemetry.Instance;
 
         RobotConnection = IndicatorViewModel.Unavailable("Robot Connection");
         RobotMode = IndicatorViewModel.Unavailable("Robot Mode");
@@ -69,6 +82,17 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         StationStatusText = "—";
         StationStatusCaption = "sin dato";
+        ScrewTitleText = "Screw #—";
+        TorqueText = "—";
+        AngleText = "—";
+        DepthText = "—";
+        Screws = Enumerable.Range(1, ScrewOverlayLayout.Count)
+            .Select(number =>
+            {
+                var (left, top) = ScrewOverlayLayout.TopLeft(number);
+                return new ScrewOverlayItem(number, left, top);
+            })
+            .ToArray();
         UphText = "—";
         CurrentCycleTimeText = "—";
         PreviousCycleTimeText = "—";
@@ -83,6 +107,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             OnUi(() => Apply(snapshot, _plc.Current, _alarms.CountActiveAsync().GetAwaiter().GetResult()))));
         _plcSubscription = plc.Snapshots.Subscribe(new DelegateObserver<PlcSnapshot>(snapshot =>
             OnUi(() => Apply(_robot.Current, snapshot, _alarms.CountActiveAsync().GetAwaiter().GetResult()))));
+        _tighteningSubscription = _tightening.Snapshots.Subscribe(new DelegateObserver<TighteningSnapshot>(_ =>
+            OnUi(() => Apply(_robot.Current, _plc.Current, _alarms.CountActiveAsync().GetAwaiter().GetResult()))));
     }
 
     public IndicatorViewModel RobotConnection { get; }
@@ -104,6 +130,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     public IReadOnlyList<IndicatorViewModel> Indicators { get; }
 
     public IReadOnlyList<JogSlotItem> JogSlots { get; }
+
+    public IReadOnlyList<ScrewOverlayItem> Screws { get; }
 
     public string UphText { get; }
 
@@ -188,6 +216,18 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _stationStatusCaption = "sin dato";
 
+    [ObservableProperty]
+    private string _screwTitleText = "Screw #—";
+
+    [ObservableProperty]
+    private string _torqueText = "—";
+
+    [ObservableProperty]
+    private string _angleText = "—";
+
+    [ObservableProperty]
+    private string _depthText = "—";
+
     public string FreedriveButtonText => IsFreedriveActive ? "Disable freedrive" : "Enable freedrive";
 
     public TimeSpan DeleteHoldDuration { get; set; } = TimeSpan.FromSeconds(4);
@@ -205,6 +245,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _jog.StopFreedrive();
         _robotSubscription.Dispose();
         _plcSubscription.Dispose();
+        _tighteningSubscription.Dispose();
     }
 
     [RelayCommand]
@@ -440,23 +481,51 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanStartStation))]
-    private Task StartStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonStart, "Start");
+    private Task StartStationAsync() =>
+        RunStationCommandAsync(PlcLogicalKeys.ButtonStart, "Start");
 
     [RelayCommand(CanExecute = nameof(CanStopStation))]
-    private Task StopStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonStop, "Stop");
+    private Task StopStationAsync() =>
+        RunStationCommandAsync(PlcLogicalKeys.ButtonStop, "Stop", stopRobot: true);
 
     [RelayCommand(CanExecute = nameof(CanResetStation))]
-    private Task ResetStationAsync() => PulseStationAsync(PlcLogicalKeys.ButtonReset, "Reset");
+    private Task ResetStationAsync() =>
+        RunStationCommandAsync(PlcLogicalKeys.ButtonReset, "Reset", stopRobot: true, resetRobot: true);
 
     private bool CanStartStation() => !IsStationRunning && !IsStationCommandBusy;
 
     private bool CanStopStation() => IsStationRunning && !IsStationCommandBusy;
 
-    private bool CanResetStation() => IsStationRunning && !IsStationCommandBusy;
+    private bool CanResetStation() => !IsStationCommandBusy;
+
+    private async Task RunStationCommandAsync(
+        string logicalKey,
+        string title,
+        bool stopRobot = false,
+        bool resetRobot = false)
+    {
+        await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
+        try
+        {
+            await PulseStationAsync(logicalKey, title).ConfigureAwait(false);
+            if (stopRobot)
+            {
+                await StopUrProgramAsync().ConfigureAwait(false);
+            }
+
+            if (resetRobot)
+            {
+                await InitializeAndHomeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await _dispatcher.InvokeAsync(() => IsStationCommandBusy = false).ConfigureAwait(false);
+        }
+    }
 
     private async Task PulseStationAsync(string logicalKey, string title)
     {
-        await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
         try
         {
             var result = await _plc.WriteAsync(
@@ -476,9 +545,30 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         {
             await _dispatcher.InvokeAsync(() => PlcConnection.ApplyLastError(ex.Message)).ConfigureAwait(false);
         }
-        finally
+    }
+
+    private async Task StopUrProgramAsync()
+    {
+        var result = await _jog.StopProgramAsync(_robot.Current).ConfigureAwait(false);
+        if (!result.Succeeded)
         {
-            await _dispatcher.InvokeAsync(() => IsStationCommandBusy = false).ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(result.Message)).ConfigureAwait(false);
+        }
+    }
+
+    private async Task InitializeAndHomeAsync()
+    {
+        var snapshot = _robot.Current;
+        var init = await _jog.InitializeAsync(snapshot).ConfigureAwait(false);
+        if (!init.Succeeded)
+        {
+            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(init.Message)).ConfigureAwait(false);
+        }
+
+        var home = await _jog.GoHomeAsync(snapshot).ConfigureAwait(false);
+        if (!home.Succeeded)
+        {
+            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(home.Message)).ConfigureAwait(false);
         }
     }
 
@@ -554,6 +644,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         PlcConnection.ApplyFromConnection(plc.Channel);
         ApplyStationStatus(plc);
+        ApplyScrewOverlay(plc, _tightening.Current);
         IsStationRunning = IsProcessRunning(plc);
         var alarmKind = activeAlarms > 0 ? IndicatorKind.Warning : IndicatorKind.Normal;
         ActiveAlarms.Apply(activeAlarms.ToString(), alarmKind, Freshness.Live);
@@ -616,6 +707,43 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         StationStatusText = "—";
         StationStatusCaption = IndicatorViewModel.CaptionFor(Freshness.Unavailable);
+    }
+
+    private void ApplyScrewOverlay(PlcSnapshot plc, TighteningSnapshot tightening)
+    {
+        var bolt = ReadBolt(plc);
+        ScrewTitleText = bolt is >= 0 ? $"Screw #{bolt}" : "Screw #—";
+        TorqueText = FormatMetric(tightening.TorqueNm, "0.00");
+        AngleText = FormatMetric(tightening.AngleDeg, "0.0");
+        DepthText = FormatMetric(tightening.DepthMm, "0.00");
+        _overlay.Apply(bolt ?? 0, tightening, _limits);
+        for (var i = 0; i < Screws.Count; i++)
+        {
+            Screws[i].Kind = _overlay.Kinds[i];
+        }
+    }
+
+    private static int? ReadBolt(PlcSnapshot plc)
+    {
+        if (plc.Tags.Value is null
+            || !plc.Tags.Value.TryGetValue(PlcLogicalKeys.ProcessBolt, out var tag)
+            || tag.Value is null
+            || tag.Freshness == Freshness.Unavailable)
+        {
+            return null;
+        }
+
+        return Convert.ToInt32(tag.Value, CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatMetric(TimedValue<double> value, string format)
+    {
+        if (value.Freshness == Freshness.Unavailable || value.LastValidUtc is null)
+        {
+            return "—";
+        }
+
+        return value.Value.ToString(format, CultureInfo.InvariantCulture);
     }
 
     private static bool IsProcessRunning(PlcSnapshot plc)

@@ -17,6 +17,19 @@ public interface IRobotJogService
         Action<string>? progress = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Halt the loaded UR program via Dashboard Server <c>stop</c> on
+    /// <c>robot.ip:29999</c>. Connects if the telemetry session is down.
+    /// Does not require permission.
+    /// </summary>
+    Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Move to Home: jog <c>process.homeSlot</c> (default Position 1) if saved,
+    /// else the first saved jog pose, else <c>process.home</c> joints/TCP.
+    /// </summary>
+    Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
+
     bool IsFreedriveActive { get; }
 
     Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);

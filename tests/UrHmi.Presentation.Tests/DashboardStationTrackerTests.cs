@@ -143,6 +143,12 @@ public sealed class DashboardStationTrackerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(JogResult.Ok("unused"));
 
+        public Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
         public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
             Task.FromResult(JogResult.Ok("unused"));
 

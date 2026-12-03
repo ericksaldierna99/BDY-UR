@@ -10,6 +10,7 @@
     <ProjectReference Include="..\UrHmi.Domain\UrHmi.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Resource Include="Assets\pcb-screws-17.jpg" />
     <Resource Include="Assets\ur-robot.png" />
   </ItemGroup>
 </Project>

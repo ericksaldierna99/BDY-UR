@@ -1,6 +1,7 @@
 using UrHmi.Application.Configuration;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
+using UrHmi.Domain.Process;
 
 namespace UrHmi.Application.Tests;
 
@@ -79,6 +80,59 @@ public sealed class HmiConfigurationValidatorTests
         var errors = _validator.Validate(config);
 
         Assert.Contains(errors, e => e.Contains("plc.transport", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Selected_tool_must_be_enabled()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Tools = new ToolsConfiguration("alpha", ["other"])
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("tools.selectedId", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Selected_tool_in_enabled_list_is_valid()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Tools = new ToolsConfiguration("cell-tool", ["cell-tool"])
+        };
+
+        Assert.Empty(_validator.Validate(config));
+    }
+
+    [Fact]
+    public void Inverted_screw_limits_are_rejected()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Process = HmiConfiguration.CreateDefault().Process with
+            {
+                ScrewLimits = ScrewLimits.CreateDefault() with { TorqueNmMin = 12, TorqueNmMax = 1 }
+            }
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("process.screwLimits.torqueNm", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Home_slot_outside_saved_pose_range_is_rejected()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Process = HmiConfiguration.CreateDefault().Process with { HomeSlot = 0 }
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("process.homeSlot", StringComparison.Ordinal));
     }
 
     [Fact]
