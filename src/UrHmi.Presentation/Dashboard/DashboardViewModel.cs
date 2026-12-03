@@ -490,7 +490,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
     [RelayCommand(CanExecute = nameof(CanResetStation))]
     private Task ResetStationAsync() =>
-        RunStationCommandAsync(PlcLogicalKeys.ButtonReset, "Reset", stopRobot: true, recoverSafety: true);
+        RunStationCommandAsync(PlcLogicalKeys.ButtonReset, "Reset", stopRobot: true, resetRobot: true);
 
     private bool CanStartStation() => !IsStationRunning && !IsStationCommandBusy;
 
@@ -502,7 +502,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         string logicalKey,
         string title,
         bool stopRobot = false,
-        bool recoverSafety = false)
+        bool resetRobot = false)
     {
         await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
         try
@@ -513,9 +513,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
                 await StopUrProgramAsync().ConfigureAwait(false);
             }
 
-            if (recoverSafety)
+            if (resetRobot)
             {
-                await RecoverSafetyIfNeededAsync().ConfigureAwait(false);
+                await InitializeAndHomeAsync().ConfigureAwait(false);
             }
         }
         finally
@@ -556,19 +556,19 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RecoverSafetyIfNeededAsync()
+    private async Task InitializeAndHomeAsync()
     {
         var snapshot = _robot.Current;
-        if (!UrRobotMaps.NeedsSafetyRecovery(snapshot.SafetyStatus.Value)
-            || !RobotJogService.IsLinked(snapshot))
+        var init = await _jog.InitializeAsync(snapshot).ConfigureAwait(false);
+        if (!init.Succeeded)
         {
-            return;
+            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(init.Message)).ConfigureAwait(false);
         }
 
-        var result = await _jog.InitializeAsync(snapshot).ConfigureAwait(false);
-        if (!result.Succeeded)
+        var home = await _jog.GoHomeAsync(snapshot).ConfigureAwait(false);
+        if (!home.Succeeded)
         {
-            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(result.Message)).ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(home.Message)).ConfigureAwait(false);
         }
     }
 

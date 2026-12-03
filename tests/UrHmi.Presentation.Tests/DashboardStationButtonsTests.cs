@@ -64,7 +64,7 @@ public sealed class DashboardStationButtonsTests
     }
 
     [Fact]
-    public async Task Reset_when_not_running_pulses_plc_and_halts_without_initialize()
+    public async Task Reset_always_stops_initializes_and_goes_home()
     {
         var plc = new RecordingPlcTelemetry(Snapshot(running: false));
         var jog = new RecordingJog();
@@ -75,11 +75,11 @@ public sealed class DashboardStationButtonsTests
 
         var write = Assert.Single(plc.Writes);
         Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonReset]);
-        Assert.Equal(["stop"], jog.Actions);
+        Assert.Equal(["stop", "initialize", "home"], jog.Actions);
     }
 
     [Fact]
-    public async Task Reset_on_protective_stop_initializes_after_program_halt()
+    public async Task Reset_on_protective_stop_still_stops_initializes_and_homes()
     {
         var plc = new RecordingPlcTelemetry(Snapshot(running: false));
         var jog = new RecordingJog();
@@ -88,19 +88,7 @@ public sealed class DashboardStationButtonsTests
         await sut.ResetStationCommand.ExecuteAsync(null);
 
         Assert.Equal(true, Assert.Single(plc.Writes).Tags[PlcLogicalKeys.ButtonReset]);
-        Assert.Equal(["stop", "initialize"], jog.Actions);
-    }
-
-    [Fact]
-    public async Task Reset_on_safeguard_stop_initializes()
-    {
-        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
-        var jog = new RecordingJog();
-        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("SAFEGUARD_STOP"));
-
-        await sut.ResetStationCommand.ExecuteAsync(null);
-
-        Assert.Equal(["stop", "initialize"], jog.Actions);
+        Assert.Equal(["stop", "initialize", "home"], jog.Actions);
     }
 
     [Fact]
@@ -297,6 +285,12 @@ public sealed class DashboardStationButtonsTests
         {
             Actions.Add("stop");
             return Task.FromResult(JogResult.Ok("Stopped"));
+        }
+
+        public Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
+        {
+            Actions.Add("home");
+            return Task.FromResult(JogResult.Ok("Moving to Home."));
         }
 
         public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>

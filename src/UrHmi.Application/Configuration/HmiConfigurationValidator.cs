@@ -2,6 +2,7 @@ using System.Net;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Process;
+using UrHmi.Domain.Robot;
 
 namespace UrHmi.Application.Configuration;
 
@@ -63,6 +64,10 @@ public sealed class HmiConfigurationValidator
 
         ValidateTools(configuration.Tools, errors);
         ValidateScrewLimits(configuration.Process.ScrewLimits, errors);
+        if (configuration.Process.HomeSlot is < 1 or > SavedJogPose.SlotCount)
+        {
+            errors.Add($"process.homeSlot must be between 1 and {SavedJogPose.SlotCount}.");
+        }
 
         return errors;
     }

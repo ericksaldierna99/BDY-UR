@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging;
 using UrHmi.Application.Authorization;
 using UrHmi.Domain;
+using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 
 namespace UrHmi.Application.Jog;
@@ -12,6 +14,7 @@ public sealed class RobotJogService : IRobotJogService
     private readonly IUrScriptClient _urScript;
     private readonly IRobotDashboardClient _dashboard;
     private readonly IAuthorizationService _authorization;
+    private readonly HmiConfiguration _configuration;
     private readonly ILogger<RobotJogService> _logger;
     private readonly object _gate = new();
     private IReadOnlyList<SavedJogPose> _slots = SavedJogPose.EmptySlots();
@@ -22,12 +25,14 @@ public sealed class RobotJogService : IRobotJogService
         IUrScriptClient urScript,
         IRobotDashboardClient dashboard,
         IAuthorizationService authorization,
+        HmiConfiguration configuration,
         ILogger<RobotJogService> logger)
     {
         _store = store;
         _urScript = urScript;
         _dashboard = dashboard;
         _authorization = authorization;
+        _configuration = configuration;
         _logger = logger;
     }
 
@@ -145,7 +150,7 @@ public sealed class RobotJogService : IRobotJogService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        if (!IsLinked(snapshot))
+        if (!IsLinked(snapshot) && _dashboard.Health.Link != LinkState.Connected)
         {
             return JogResult.Fail("Robot is disconnected. Initialize was not sent.");
         }
@@ -227,24 +232,50 @@ public sealed class RobotJogService : IRobotJogService
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         StopFreedrive();
-        if (!IsLinked(snapshot))
+        var connected = await EnsureDashboardAsync(cancellationToken).ConfigureAwait(false);
+        if (!connected.Succeeded)
         {
-            return JogResult.Ok("Robot is disconnected. Program stop was not sent.");
+            return connected;
         }
 
         try
         {
             var stop = await _dashboard.StopAsync(cancellationToken).ConfigureAwait(false);
-            if (!stop.Success)
+            if (!stop.Success && !IsAlreadyHalted(stop.Error))
             {
                 return JogResult.Fail(stop.Error ?? "Program stop failed.");
             }
 
-            return JogResult.Ok(stop.Value ?? "Stopped");
+            return JogResult.Ok(stop.Value ?? stop.Error ?? "Stopped");
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Dashboard Server stop failed.");
+            return JogResult.Fail(ex.Message);
+        }
+    }
+
+    public async Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var home = ResolveHome();
+        if (home is null)
+        {
+            return JogResult.Fail(
+                $"Save Position {_configuration.Process.HomeSlot} as Home or set process.home in hmi.json.");
+        }
+
+        try
+        {
+            var script = home.Joints is { } joints
+                ? UrScriptCommands.MoveJ(joints)
+                : UrScriptCommands.MoveL(home.Tcp!);
+            await _urScript.SendAsync(script, cancellationToken).ConfigureAwait(false);
+            return JogResult.Ok("Moving to Home.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "URScript Home move failed.");
             return JogResult.Fail(ex.Message);
         }
     }
@@ -349,6 +380,58 @@ public sealed class RobotJogService : IRobotJogService
 
     public static bool IsLinked(RobotSnapshot snapshot) =>
         snapshot.Dashboard.Link == LinkState.Connected || snapshot.Rtde.Link == LinkState.Connected;
+
+    private async Task<JogResult> EnsureDashboardAsync(CancellationToken cancellationToken)
+    {
+        if (_dashboard.Health.Link == LinkState.Connected)
+        {
+            return JogResult.Ok("connected");
+        }
+
+        var host = _configuration.Robot.Ip?.Trim();
+        if (string.IsNullOrWhiteSpace(host) || _configuration.SafeMode)
+        {
+            return JogResult.Fail("robot.ip is not set; Dashboard Server stop was not sent.");
+        }
+
+        var port = _configuration.Robot.Dashboard.Port;
+        try
+        {
+            await _dashboard.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
+            return JogResult.Ok($"connected {host}:{port}");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Dashboard Server connect to {Host}:{Port} for stop failed.", host, port);
+            return JogResult.Fail($"Dashboard Server {host}:{port} stop failed: {ex.Message}");
+        }
+    }
+
+    private HomePose? ResolveHome()
+    {
+        var slot = _configuration.Process.HomeSlot;
+        if (TryGetSlot(slot, out var preferred) && preferred.HasPose)
+        {
+            return new HomePose(preferred.Joints, preferred.Tcp);
+        }
+
+        SavedJogPose? first;
+        lock (_gate)
+        {
+            first = _slots.FirstOrDefault(pose => pose.HasPose);
+        }
+
+        if (first is { HasPose: true })
+        {
+            return new HomePose(first.Joints, first.Tcp);
+        }
+
+        var configured = _configuration.Process.Home;
+        return configured.HasPose ? configured : null;
+    }
+
+    private static bool IsAlreadyHalted(string? error) =>
+        error is not null && error.Contains("not running", StringComparison.OrdinalIgnoreCase);
 
     private bool TryGetSlot(int slot, out SavedJogPose pose)
     {

@@ -36,9 +36,12 @@ public sealed record HmiConfiguration(
             SafeMode: safeMode);
 }
 
-public sealed record ProcessConfiguration(ScrewLimits ScrewLimits)
+public sealed record ProcessConfiguration(ScrewLimits ScrewLimits, int HomeSlot, HomePose Home)
 {
-    public static ProcessConfiguration CreateDefault() => new(ScrewLimits.CreateDefault());
+    public const int DefaultHomeSlot = 1;
+
+    public static ProcessConfiguration CreateDefault() =>
+        new(ScrewLimits.CreateDefault(), DefaultHomeSlot, HomePose.Empty);
 }
 
 public sealed record RobotConfiguration(

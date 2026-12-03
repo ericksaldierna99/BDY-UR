@@ -55,6 +55,11 @@
       "angleDegMax": 360,
       "depthMmMin": 0,
       "depthMmMax": 20
+    },
+    "homeSlot": 1,
+    "home": {
+      "joints": null,
+      "tcp": null
     }
   }
 }

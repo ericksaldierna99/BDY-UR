@@ -2,7 +2,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using UrHmi.Application.Authorization;
 using UrHmi.Application.Jog;
 using UrHmi.Domain;
+using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 
 namespace UrHmi.Application.Tests;
@@ -136,15 +138,112 @@ public sealed class RobotJogServiceTests
     }
 
     [Fact]
-    public async Task Stop_program_skips_dashboard_when_disconnected()
+    public async Task Stop_program_connects_to_dashboard_on_robot_ip_when_session_is_down()
     {
         var sut = CreateSut(out _, out _, out var dashboard);
 
         var result = await sut.StopProgramAsync(Snapshot(LinkState.Disconnected, LinkState.Disconnected));
 
         Assert.True(result.Succeeded);
-        Assert.Contains("disconnected", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, dashboard.ConnectCalls);
+        Assert.Equal(HmiConfiguration.DefaultRobotIp, dashboard.LastConnectHost);
+        Assert.Equal(29999, dashboard.LastConnectPort);
+        Assert.Contains("stop", dashboard.Commands);
+    }
+
+    [Fact]
+    public async Task Stop_program_skips_when_robot_ip_is_empty()
+    {
+        var sut = CreateSut(
+            out _,
+            out _,
+            out var dashboard,
+            configuration: HmiConfiguration.CreateDefault() with
+            {
+                Robot = HmiConfiguration.CreateDefault().Robot with { Ip = string.Empty }
+            });
+
+        var result = await sut.StopProgramAsync(Snapshot(LinkState.Disconnected, LinkState.Disconnected));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("robot.ip", result.Message, StringComparison.Ordinal);
+        Assert.Equal(0, dashboard.ConnectCalls);
         Assert.Empty(dashboard.Commands);
+    }
+
+    [Fact]
+    public async Task Stop_treats_program_not_running_as_halted()
+    {
+        var sut = CreateSut(out _, out _, out var dashboard);
+        dashboard.StopError = "Failed to execute: A program is not running";
+
+        var result = await sut.StopProgramAsync(Snapshot(LinkState.Connected, LinkState.Disconnected));
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("stop", dashboard.Commands);
+    }
+
+    [Fact]
+    public async Task Go_home_uses_saved_position_one()
+    {
+        var sut = CreateSut(out var urScript, out var store, out _);
+        store.Poses = Occupied(1, null, LiveJoints());
+        await sut.ReloadAsync();
+
+        var result = await sut.GoHomeAsync(Snapshot(LinkState.Disconnected, LinkState.Disconnected));
+
+        Assert.True(result.Succeeded);
+        Assert.Single(urScript.Sent);
+        Assert.StartsWith("movej(", urScript.Sent[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Go_home_falls_back_to_configured_joints()
+    {
+        var home = new JointPose(0.1, -1.5, 1.5, -1.5, -1.5, 0);
+        var sut = CreateSut(
+            out var urScript,
+            out _,
+            out _,
+            configuration: HmiConfiguration.CreateDefault() with
+            {
+                Process = HmiConfiguration.CreateDefault().Process with
+                {
+                    Home = new HomePose(home, null)
+                }
+            });
+
+        var result = await sut.GoHomeAsync(Snapshot(LinkState.Connected, LinkState.Connected));
+
+        Assert.True(result.Succeeded);
+        Assert.Single(urScript.Sent);
+        Assert.StartsWith("movej(", urScript.Sent[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Go_home_uses_first_saved_pose_when_home_slot_is_empty()
+    {
+        var sut = CreateSut(out var urScript, out var store, out _);
+        store.Poses = Occupied(3, new TcpPose(0.5, 0, 0.2, 0, 0, 0), null);
+        await sut.ReloadAsync();
+
+        var result = await sut.GoHomeAsync(Snapshot(LinkState.Connected, LinkState.Connected));
+
+        Assert.True(result.Succeeded);
+        Assert.Single(urScript.Sent);
+        Assert.StartsWith("movel(p[", urScript.Sent[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Go_home_fails_when_no_pose_is_configured()
+    {
+        var sut = CreateSut(out var urScript, out _, out _);
+
+        var result = await sut.GoHomeAsync(Snapshot(LinkState.Connected, LinkState.Connected));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("process.home", result.Message, StringComparison.Ordinal);
+        Assert.Empty(urScript.Sent);
     }
 
     [Fact]
@@ -388,7 +487,8 @@ public sealed class RobotJogServiceTests
         out FakeUrScript urScript,
         out MemoryPoseStore store,
         out FakeDashboard dashboard,
-        bool permitted = true)
+        bool permitted = true,
+        HmiConfiguration? configuration = null)
     {
         urScript = new FakeUrScript();
         store = new MemoryPoseStore();
@@ -398,6 +498,7 @@ public sealed class RobotJogServiceTests
             urScript,
             dashboard,
             new StubAuthorization(permitted),
+            configuration ?? HmiConfiguration.CreateDefault(),
             NullLogger<RobotJogService>.Instance);
         sut.ModePollInterval = TimeSpan.FromMilliseconds(1);
         sut.IdleTimeout = TimeSpan.FromSeconds(2);
@@ -503,10 +604,24 @@ public sealed class RobotJogServiceTests
 
         public string LastMode { get; private set; } = "POWER_OFF";
 
-        public ChannelHealth Health { get; } = ChannelHealth.Disconnected(ChannelIds.RobotDashboard);
+        public int ConnectCalls { get; private set; }
 
-        public Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public string? LastConnectHost { get; private set; }
+
+        public int LastConnectPort { get; private set; }
+
+        public string? StopError { get; set; }
+
+        public ChannelHealth Health { get; private set; } = ChannelHealth.Disconnected(ChannelIds.RobotDashboard);
+
+        public Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
+        {
+            ConnectCalls++;
+            LastConnectHost = host;
+            LastConnectPort = port;
+            Health = new ChannelHealth(ChannelIds.RobotDashboard, LinkState.Connected, DateTimeOffset.UtcNow, TimeSpan.Zero, null);
+            return Task.CompletedTask;
+        }
 
         public Task DisconnectAsync() => Task.CompletedTask;
 
@@ -547,6 +662,11 @@ public sealed class RobotJogServiceTests
         public Task<DashboardCommandResult> StopAsync(CancellationToken cancellationToken = default)
         {
             Commands.Add("stop");
+            if (!string.IsNullOrWhiteSpace(StopError))
+            {
+                return Task.FromResult(DashboardCommandResult.Failed(StopError, StopError));
+            }
+
             return Task.FromResult(DashboardCommandResult.Ok("Stopped", "Stopped"));
         }
 

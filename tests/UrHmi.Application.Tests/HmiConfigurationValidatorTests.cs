@@ -111,13 +111,28 @@ public sealed class HmiConfigurationValidatorTests
     {
         var config = HmiConfiguration.CreateDefault() with
         {
-            Process = new ProcessConfiguration(
-                ScrewLimits.CreateDefault() with { TorqueNmMin = 12, TorqueNmMax = 1 })
+            Process = HmiConfiguration.CreateDefault().Process with
+            {
+                ScrewLimits = ScrewLimits.CreateDefault() with { TorqueNmMin = 12, TorqueNmMax = 1 }
+            }
         };
 
         var errors = _validator.Validate(config);
 
         Assert.Contains(errors, e => e.Contains("process.screwLimits.torqueNm", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Home_slot_outside_saved_pose_range_is_rejected()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Process = HmiConfiguration.CreateDefault().Process with { HomeSlot = 0 }
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("process.homeSlot", StringComparison.Ordinal));
     }
 
     [Fact]

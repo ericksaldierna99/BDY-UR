@@ -4,6 +4,7 @@ using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
 using UrHmi.Domain.Process;
+using UrHmi.Domain.Robot;
 
 namespace UrHmi.Infrastructure.Config;
 
@@ -308,10 +309,38 @@ public sealed class JsonFileConfigStore : IConfigStore
     {
         public ScrewLimitsJson ScrewLimits { get; init; } = new();
 
-        public ProcessConfiguration ToDomain() => new(ScrewLimits.ToDomain());
+        public int HomeSlot { get; init; } = ProcessConfiguration.DefaultHomeSlot;
+        public HomeJson Home { get; init; } = new();
+
+        public ProcessConfiguration ToDomain() =>
+            new(
+                ScrewLimits.ToDomain(),
+                HomeSlot <= 0 ? ProcessConfiguration.DefaultHomeSlot : HomeSlot,
+                (Home ?? new HomeJson()).ToDomain());
 
         public static ProcessJson FromDomain(ProcessConfiguration process) =>
-            new() { ScrewLimits = ScrewLimitsJson.FromDomain(process.ScrewLimits) };
+            new()
+            {
+                ScrewLimits = ScrewLimitsJson.FromDomain(process.ScrewLimits),
+                HomeSlot = process.HomeSlot,
+                Home = HomeJson.FromDomain(process.Home)
+            };
+    }
+
+    private sealed class HomeJson
+    {
+        public double[]? Joints { get; init; }
+        public double[]? Tcp { get; init; }
+
+        public HomePose ToDomain() =>
+            new(JointPose.FromVector6(Joints ?? []), TcpPose.FromVector6(Tcp ?? []));
+
+        public static HomeJson FromDomain(HomePose home) =>
+            new()
+            {
+                Joints = home.Joints?.ToRadians().ToArray(),
+                Tcp = home.Tcp?.ToVector().ToArray()
+            };
     }
 
     private sealed class ScrewLimitsJson
