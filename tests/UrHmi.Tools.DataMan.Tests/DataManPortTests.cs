@@ -5,11 +5,20 @@ namespace UrHmi.Tools.DataMan.Tests;
 public sealed class DataManPortTests
 {
     [Fact]
-    public void Com3_uses_win32_device_path()
+    public void Com3_is_passed_without_win32_prefix()
     {
-        Assert.Equal(@"\\.\COM3", DataManPort.ToDevicePath("COM3"));
-        Assert.Equal(@"\\.\COM3", DataManPort.ToDevicePath(@"\\.\COM3"));
-        Assert.Equal(@"\\.\COM12", DataManPort.ToDevicePath("COM12"));
+        Assert.Equal("COM3", DataManPort.ToSerialPortName("COM3"));
+        Assert.Equal("COM3", DataManPort.ToSerialPortName("com3"));
+        Assert.Equal("COM3", DataManPort.ToSerialPortName(@"\\.\COM3"));
+        Assert.Equal("COM9", DataManPort.ToSerialPortName("COM9"));
+    }
+
+    [Fact]
+    public void Com10_and_above_use_win32_prefix()
+    {
+        Assert.Equal(@"\\.\COM10", DataManPort.ToSerialPortName("COM10"));
+        Assert.Equal(@"\\.\COM12", DataManPort.ToSerialPortName("COM12"));
+        Assert.Equal(@"\\.\COM12", DataManPort.ToSerialPortName(@"\\.\COM12"));
     }
 
     [Fact]
@@ -20,9 +29,9 @@ public sealed class DataManPortTests
             new UnauthorizedAccessException("Access to the port 'COM3' is denied."));
 
         Assert.Contains("COM3", message, StringComparison.Ordinal);
-        Assert.Contains(@"\\.\COM3", message, StringComparison.Ordinal);
         Assert.Contains("in use", message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("DataMan Setup Tool", message, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\\.\", message, StringComparison.Ordinal);
         Assert.DoesNotContain("DataMan serial port is not open.", message, StringComparison.Ordinal);
     }
 
@@ -35,5 +44,6 @@ public sealed class DataManPortTests
 
         Assert.Contains("was not found for this process", message, StringComparison.Ordinal);
         Assert.Contains("Device Manager", message, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\\.\", message, StringComparison.Ordinal);
     }
 }

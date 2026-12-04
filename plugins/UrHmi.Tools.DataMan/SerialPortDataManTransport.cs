@@ -13,14 +13,13 @@ internal sealed class SerialPortDataManTransport : IDataManTransport
     public void Open(DataManConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        _portName = configuration.PortName;
+        _portName = DataManPort.ToSerialPortName(configuration.PortName);
         Close();
-        var devicePath = DataManPort.ToDevicePath(configuration.PortName);
         SerialPort? port = null;
         try
         {
             port = new SerialPort(
-                devicePath,
+                _portName,
                 configuration.BaudRate,
                 Enum.Parse<Parity>(configuration.Parity, ignoreCase: true),
                 configuration.DataBits,
@@ -37,7 +36,7 @@ internal sealed class SerialPortDataManTransport : IDataManTransport
             if (!port.IsOpen)
             {
                 throw new InvalidOperationException(
-                    $"SerialPort.Open() returned without opening {devicePath}.");
+                    $"SerialPort.Open() returned without opening {_portName}.");
             }
 
             _lastOpenError = null;
@@ -92,7 +91,7 @@ internal sealed class SerialPortDataManTransport : IDataManTransport
 
         throw new InvalidOperationException(
             _lastOpenError
-            ?? $"{_portName} ({DataManPort.ToDevicePath(_portName)}) is not open in this process. Device Manager listing the port is not the same as Open() succeeding.");
+            ?? $"{_portName} is not open in this process. Device Manager listing the port is not the same as Open() succeeding.");
     }
 
     private void Close()
