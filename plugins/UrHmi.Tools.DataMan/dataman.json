@@ -1,0 +1,11 @@
+{
+  "toolModel": "DM80-D2A48A",
+  "serial": {
+    "portName": "COM3",
+    "baudRate": 115200,
+    "dataBits": 8,
+    "parity": "None",
+    "stopBits": "One",
+    "readTimeoutMs": 2000
+  }
+}

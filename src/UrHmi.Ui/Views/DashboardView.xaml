@@ -70,6 +70,15 @@
                   <TextBlock Style="{DynamicResource OverlayMetricUnitStyle}" Text="mm" />
                 </StackPanel>
               </UniformGrid>
+              <StackPanel DockPanel.Dock="Right"
+                          Margin="12,0,8,0"
+                          VerticalAlignment="Center"
+                          MinWidth="120">
+                <TextBlock Style="{DynamicResource OverlayMetricLabelStyle}" Text="SN" />
+                <TextBlock Style="{DynamicResource OverlayMetricValueStyle}"
+                           Text="{Binding SerialNumberText}"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
               <TextBlock Style="{DynamicResource OverlayTitleStyle}"
                          Text="{Binding ScrewTitleText}"
                          VerticalAlignment="Center" />
