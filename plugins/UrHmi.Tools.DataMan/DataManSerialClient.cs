@@ -37,7 +37,14 @@ internal sealed class DataManSerialClient : IDataManClient
         _gate.Wait();
         try
         {
-            EnsureOpenLocked();
+            try
+            {
+                EnsureOpenLocked();
+            }
+            catch (Exception)
+            {
+                // LastError is already published; the HMI must stay up if COM is busy.
+            }
         }
         finally
         {
@@ -106,8 +113,11 @@ internal sealed class DataManSerialClient : IDataManClient
             }
             catch (Exception ex)
             {
-                Publish(DataManReading.Unavailable(
-                    $"DataMan {_configuration.PortName} open failed: {ex.Message}"));
+                var message = ex.InnerException is null
+                    ? DataManPort.DescribeOpenFailure(_configuration.PortName, ex)
+                    : ex.Message;
+                Publish(DataManReading.Unavailable(message));
+                throw new InvalidOperationException(message, ex);
             }
         }
         finally
@@ -162,8 +172,11 @@ internal sealed class DataManSerialClient : IDataManClient
         }
         catch (Exception ex)
         {
-            Publish(DataManReading.Unavailable(
-                $"DataMan {_configuration.PortName} open failed: {ex.Message}"));
+            var message = ex.InnerException is null
+                ? DataManPort.DescribeOpenFailure(_configuration.PortName, ex)
+                : ex.Message;
+            Publish(DataManReading.Unavailable(message));
+            throw new InvalidOperationException(message, ex);
         }
     }
 

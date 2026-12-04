@@ -5,29 +5,54 @@ namespace UrHmi.Tools.DataMan;
 internal sealed class SerialPortDataManTransport : IDataManTransport
 {
     private SerialPort? _port;
+    private string? _lastOpenError;
+    private string _portName = DataManConfiguration.DefaultPortName;
 
     public bool IsOpen => _port is { IsOpen: true };
 
     public void Open(DataManConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        _portName = configuration.PortName;
         Close();
-        var port = new SerialPort(
-            configuration.PortName,
-            configuration.BaudRate,
-            Enum.Parse<Parity>(configuration.Parity, ignoreCase: true),
-            configuration.DataBits,
-            Enum.Parse<StopBits>(configuration.StopBits, ignoreCase: true))
+        var devicePath = DataManPort.ToDevicePath(configuration.PortName);
+        SerialPort? port = null;
+        try
         {
-            Handshake = Handshake.None,
-            NewLine = "\r",
-            ReadTimeout = configuration.ReadTimeoutMs,
-            WriteTimeout = configuration.ReadTimeoutMs,
-            DtrEnable = true,
-            RtsEnable = true
-        };
-        port.Open();
-        _port = port;
+            port = new SerialPort(
+                devicePath,
+                configuration.BaudRate,
+                Enum.Parse<Parity>(configuration.Parity, ignoreCase: true),
+                configuration.DataBits,
+                Enum.Parse<StopBits>(configuration.StopBits, ignoreCase: true))
+            {
+                Handshake = Handshake.None,
+                NewLine = "\r",
+                ReadTimeout = configuration.ReadTimeoutMs,
+                WriteTimeout = configuration.ReadTimeoutMs,
+                DtrEnable = true,
+                RtsEnable = true
+            };
+            port.Open();
+            if (!port.IsOpen)
+            {
+                throw new InvalidOperationException(
+                    $"SerialPort.Open() returned without opening {devicePath}.");
+            }
+
+            _lastOpenError = null;
+            _port = port;
+            port = null;
+        }
+        catch (Exception ex)
+        {
+            _lastOpenError = DataManPort.DescribeOpenFailure(configuration.PortName, ex);
+            throw new InvalidOperationException(_lastOpenError, ex);
+        }
+        finally
+        {
+            port?.Dispose();
+        }
     }
 
     public void DiscardInBuffer() => _port?.DiscardInBuffer();
@@ -58,10 +83,17 @@ internal sealed class SerialPortDataManTransport : IDataManTransport
 
     public void Dispose() => Close();
 
-    private SerialPort RequireOpen() =>
-        _port is { IsOpen: true } open
-            ? open
-            : throw new InvalidOperationException("DataMan serial port is not open.");
+    private SerialPort RequireOpen()
+    {
+        if (_port is { IsOpen: true } open)
+        {
+            return open;
+        }
+
+        throw new InvalidOperationException(
+            _lastOpenError
+            ?? $"{_portName} ({DataManPort.ToDevicePath(_portName)}) is not open in this process. Device Manager listing the port is not the same as Open() succeeding.");
+    }
 
     private void Close()
     {

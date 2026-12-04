@@ -36,6 +36,18 @@ public sealed class CoreIsolationTests
     }
 
     [Fact]
+    public void Plugin_copies_the_windows_serial_runtime()
+    {
+        var root = FindRepoRoot();
+        var csproj = File.ReadAllText(
+            Path.Combine(root, "plugins", "UrHmi.Tools.DataMan", "UrHmi.Tools.DataMan.csproj"));
+
+        Assert.Contains(@"runtimes\win\lib\net*\System.IO.Ports.dll", csproj, StringComparison.Ordinal);
+        Assert.Contains(@"runtimes\**\*.*", csproj, StringComparison.Ordinal);
+        Assert.Contains(@"Remove=""$(TargetDir)System.IO.Ports.dll""", csproj, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Plugin_lives_outside_src()
     {
         var root = FindRepoRoot();

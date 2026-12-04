@@ -49,6 +49,27 @@ public sealed class DataManSerialClientTests
     }
 
     [Fact]
+    public async Task Trigger_when_open_fails_reports_access_denied_not_generic_not_open()
+    {
+        var transport = new FakeDataManTransport
+        {
+            OpenError = new UnauthorizedAccessException("Access to the port 'COM3' is denied.")
+        };
+        using var sut = new DataManSerialClient(DataManConfiguration.CreateDefault(), transport);
+        sut.Start();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TriggerAsync());
+
+        Assert.Equal(2, transport.OpenCalls);
+        Assert.Contains("in use", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("access", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("COM3", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("DataMan serial port is not open.", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("in use", sut.Current.Channel.LastError, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(transport.Written);
+    }
+
+    [Fact]
     public async Task Trigger_empty_payload_is_a_failed_read()
     {
         var transport = new FakeDataManTransport();
