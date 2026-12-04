@@ -5,10 +5,13 @@ namespace UrHmi.Tools.DataMan.Tests;
 public sealed class DataManProtocolTests
 {
     [Fact]
-    public void Native_trigger_is_T_then_CR()
+    public void Serial_trigger_is_plus_then_cr_and_minus_then_cr()
     {
-        Assert.Equal(new byte[] { (byte)'T', 0x0D }, DataManProtocol.NativeTrigger);
+        Assert.Equal(new byte[] { (byte)'+', 0x0D }, DataManProtocol.TriggerOn);
+        Assert.Equal(new byte[] { (byte)'-', 0x0D }, DataManProtocol.TriggerOff);
         Assert.Equal(0x0D, DataManProtocol.CarriageReturn);
+        Assert.DoesNotContain((byte)'T', DataManProtocol.TriggerOn);
+        Assert.DoesNotContain((byte)'T', DataManProtocol.TriggerOff);
     }
 
     [Fact]

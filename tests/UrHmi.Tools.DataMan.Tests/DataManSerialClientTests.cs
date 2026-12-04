@@ -33,7 +33,7 @@ public sealed class DataManSerialClientTests
     }
 
     [Fact]
-    public async Task Trigger_writes_native_frame_and_returns_payload_until_cr()
+    public async Task Trigger_writes_on_then_off_and_returns_payload_until_cr()
     {
         var transport = new FakeDataManTransport();
         transport.Incoming.Enqueue(" SN-9911\r\n");
@@ -43,7 +43,9 @@ public sealed class DataManSerialClientTests
         var payload = await sut.TriggerAsync();
 
         Assert.Equal("SN-9911", payload);
-        Assert.Equal(DataManProtocol.NativeTrigger, Assert.Single(transport.Written));
+        Assert.Equal(2, transport.Written.Count);
+        Assert.Equal(DataManProtocol.TriggerOn, transport.Written[0]);
+        Assert.Equal(DataManProtocol.TriggerOff, transport.Written[1]);
         Assert.Equal("SN-9911", sut.Current.SerialNumber.Value);
         Assert.Equal(Freshness.Live, sut.Current.SerialNumber.Freshness);
     }
@@ -81,6 +83,26 @@ public sealed class DataManSerialClientTests
 
         Assert.Contains("empty", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(LinkState.Disconnected, sut.Current.Channel.Link);
+        Assert.Equal(DataManProtocol.TriggerOn, transport.Written[0]);
+        Assert.Equal(DataManProtocol.TriggerOff, transport.Written[1]);
+    }
+
+    [Fact]
+    public async Task Trigger_sends_off_after_read_timeout()
+    {
+        var transport = new FakeDataManTransport
+        {
+            ReadError = new TimeoutException("No DataMan payload queued.")
+        };
+        using var sut = new DataManSerialClient(DataManConfiguration.CreateDefault(), transport);
+        sut.Start();
+
+        var ex = await Assert.ThrowsAsync<TimeoutException>(() => sut.TriggerAsync());
+
+        Assert.Contains("payload", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, transport.Written.Count);
+        Assert.Equal(DataManProtocol.TriggerOn, transport.Written[0]);
+        Assert.Equal(DataManProtocol.TriggerOff, transport.Written[1]);
     }
 
     [Fact]

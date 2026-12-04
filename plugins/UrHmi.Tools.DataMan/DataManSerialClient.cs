@@ -55,12 +55,14 @@ internal sealed class DataManSerialClient : IDataManClient
     public async Task<string> TriggerAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var sentOn = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             EnsureOpenLocked();
             _transport.DiscardInBuffer();
-            _transport.Write(DataManProtocol.NativeTrigger);
+            _transport.Write(DataManProtocol.TriggerOn);
+            sentOn = true;
             var raw = _transport.ReadUntilCr(TimeSpan.FromMilliseconds(_configuration.ReadTimeoutMs));
             var payload = DataManProtocol.Normalize(raw);
             if (string.IsNullOrWhiteSpace(payload))
@@ -81,6 +83,18 @@ internal sealed class DataManSerialClient : IDataManClient
         }
         finally
         {
+            if (sentOn)
+            {
+                try
+                {
+                    _transport.Write(DataManProtocol.TriggerOff);
+                }
+                catch (Exception)
+                {
+                    // Keep the original trigger/read error; OFF is best-effort.
+                }
+            }
+
             _gate.Release();
         }
     }

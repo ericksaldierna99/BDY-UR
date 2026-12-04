@@ -34,7 +34,7 @@ public sealed partial class DataManViewModel : ObservableObject, IDisposable
     public string PortName => _client.Configuration.PortName;
 
     public string MapNotice =>
-        $"DM80-D2A48A on {PortName}. Trigger sends native DataMan serial (T + CR) and reads until CR. Core projects do not reference this assembly.";
+        $"DM80-D2A48A on {PortName}. Trigger sends serial trigger ON (+) + CR, then OFF (-) + CR after the read. Core projects do not reference this assembly.";
 
     [ObservableProperty]
     private string _serialLinkText = LinkState.Disconnected.ToString();
