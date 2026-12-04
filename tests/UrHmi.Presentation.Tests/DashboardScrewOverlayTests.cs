@@ -21,6 +21,7 @@ public sealed class DashboardScrewOverlayTests
         using var sut = CreateViewModel(bolt: null);
 
         Assert.Equal("Screw #—", sut.ScrewTitleText);
+        Assert.Equal("—", sut.SerialNumberText);
         Assert.Equal(17, sut.Screws.Count);
         Assert.All(sut.Screws, screw => Assert.Equal(ScrewOverlayKind.Pending, screw.Kind));
         Assert.Equal("—", sut.TorqueText);
@@ -66,19 +67,43 @@ public sealed class DashboardScrewOverlayTests
     }
 
     [Fact]
+    public void Last_serial_number_shows_above_the_pcb()
+    {
+        var barcode = new FeedBarcode();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(2)), new FeedTightening(), barcode);
+
+        Assert.Equal("—", sut.SerialNumberText);
+
+        var now = DateTimeOffset.UtcNow;
+        barcode.Publish(new BarcodeSnapshot(
+            new ChannelHealth(BarcodeSnapshot.ChannelId, LinkState.Connected, now, TimeSpan.Zero, null),
+            TimedValue<string>.Live("SN-17", now)));
+
+        Assert.Equal("SN-17", sut.SerialNumberText);
+        Assert.Equal("Screw #2", sut.ScrewTitleText);
+    }
+
+    [Fact]
     public void Overlay_does_not_import_screwdriver_types()
     {
         var presentation = typeof(DashboardViewModel).Assembly;
         Assert.DoesNotContain(
             presentation.GetReferencedAssemblies(),
             name => name.Name is "UrHmi.Tools.Screwdriver");
+        Assert.DoesNotContain(
+            presentation.GetReferencedAssemblies(),
+            name => name.Name is "UrHmi.Tools.DataMan");
         Assert.Null(presentation.GetType("UrHmi.Tools.Screwdriver.SpinBridgeReading"));
+        Assert.Null(presentation.GetType("UrHmi.Tools.DataMan.DataManProtocol"));
     }
 
     private static DashboardViewModel CreateViewModel(int? bolt) =>
         CreateViewModel(new FeedPlc(Snapshot(bolt)), new FeedTightening());
 
-    private static DashboardViewModel CreateViewModel(FeedPlc plc, FeedTightening tightening) =>
+    private static DashboardViewModel CreateViewModel(
+        FeedPlc plc,
+        FeedTightening tightening,
+        FeedBarcode? barcode = null) =>
         new(
             new StubRobotTelemetry(EmptyRobot()),
             plc,
@@ -87,7 +112,8 @@ public sealed class DashboardScrewOverlayTests
             new QuietPrompt(),
             new ImmediateDispatcher(),
             HmiConfiguration.CreateDefault(),
-            tightening);
+            tightening,
+            barcode);
 
     private static PlcSnapshot Snapshot(int? bolt)
     {
@@ -154,6 +180,39 @@ public sealed class DashboardScrewOverlayTests
             Task.FromResult(new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null));
 
         public IDisposable Subscribe(IObserver<PlcSnapshot> observer)
+        {
+            _observers.Add(observer);
+            observer.OnNext(Current);
+            return new Unsub(() => _observers.Remove(observer));
+        }
+    }
+
+    private sealed class FeedBarcode : IBarcodeTelemetry, IObservable<BarcodeSnapshot>
+    {
+        private readonly List<IObserver<BarcodeSnapshot>> _observers = [];
+
+        public BarcodeSnapshot Current { get; private set; } = BarcodeSnapshot.Unavailable();
+
+        public IObservable<BarcodeSnapshot> Snapshots => this;
+
+        public string PortName => "COM3";
+
+        public string Model => "DM80-D2A48A";
+
+        public void ApplyPortName(string portName)
+        {
+        }
+
+        public void Publish(BarcodeSnapshot snapshot)
+        {
+            Current = snapshot;
+            foreach (var observer in _observers.ToArray())
+            {
+                observer.OnNext(snapshot);
+            }
+        }
+
+        public IDisposable Subscribe(IObserver<BarcodeSnapshot> observer)
         {
             _observers.Add(observer);
             observer.OnNext(Current);

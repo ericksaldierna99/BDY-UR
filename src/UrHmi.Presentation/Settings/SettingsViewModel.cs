@@ -3,11 +3,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Application.Observables;
 using UrHmi.Application.Telemetry;
+using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 using UrHmi.Presentation.Shell;
+using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Presentation.Settings;
 
@@ -15,18 +17,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly IRobotChannelControl _robotControl;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IBarcodeTelemetry _barcode;
     private readonly IDisposable _robotSubscription;
     private int _disposed;
+    private bool _portReady;
 
     public SettingsViewModel(
         HmiConfiguration configuration,
         IRobotTelemetry robot,
         IRobotChannelControl robotControl,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IBarcodeTelemetry? barcode = null)
     {
         Configuration = configuration;
         _robotControl = robotControl;
         _dispatcher = dispatcher;
+        _barcode = barcode ?? NullBarcodeTelemetry.Instance;
         SafeModeMessage = configuration.SafeMode
             ? "Started in safe mode: configuration was missing, invalid, or contained sensitive keys."
             : null;
@@ -34,6 +40,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ProbeSummary = configuration.SafeMode || string.IsNullOrWhiteSpace(configuration.Robot.Ip)
             ? "robot.ip is not set; Test connection will not open sockets."
             : "Use Test connection to sample Dashboard Server and RTDE, or Reconnect to restart both channels.";
+        DataManModelText = _barcode.Model;
+        DataManPortText = _barcode.PortName;
+        _portReady = true;
         _robotSubscription = robot.Snapshots.Subscribe(new DelegateObserver<RobotSnapshot>(snapshot =>
             OnUi(() => ApplySnapshot(snapshot))));
     }
@@ -57,6 +66,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         : Configuration.Plc.Ip;
 
     public string PlcTransport => Configuration.Plc.Transport;
+
+    public string DataManModelText { get; }
 
     public string TorqueMinText => FormatLimit(Limits.TorqueNmMin, "0.00");
 
@@ -101,6 +112,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _probeSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _dataManPortText = "—";
+
+    [ObservableProperty]
+    private string? _dataManPortError;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
@@ -180,6 +197,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ? "—"
             : $"ok: {string.Join(", ", probe.RtdeNegotiatedKeys)}; unavailable: {string.Join(", ", probe.RtdeRejectedKeys)}";
         ProbeSummary = probe.Summary;
+    }
+
+    partial void OnDataManPortTextChanged(string value)
+    {
+        if (!_portReady)
+        {
+            return;
+        }
+
+        try
+        {
+            _barcode.ApplyPortName(value);
+            DataManPortError = null;
+        }
+        catch (Exception ex)
+        {
+            DataManPortError = ex.Message;
+        }
     }
 
     private static string FormatLimit(double value, string format) =>

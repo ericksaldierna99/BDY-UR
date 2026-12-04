@@ -110,6 +110,7 @@ internal static class ServiceRegistration
         services.AddSingleton<IToolHost, ToolHost>();
         services.AddSingleton<IToolCatalog>(sp => CreateToolCatalog(sp));
         services.AddSingleton<ITighteningTelemetry>(sp => sp.GetRequiredService<IToolCatalog>().Tightening);
+        services.AddSingleton<IBarcodeTelemetry>(sp => sp.GetRequiredService<IToolCatalog>().Barcode);
 
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<AlarmsViewModel>();

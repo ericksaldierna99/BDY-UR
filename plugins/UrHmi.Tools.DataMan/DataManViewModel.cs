@@ -1,0 +1,131 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using UrHmi.Domain;
+using UrHmi.Tools.Abstractions;
+
+namespace UrHmi.Tools.DataMan;
+
+public sealed partial class DataManViewModel : ObservableObject, IDisposable
+{
+    private readonly IDataManClient _client;
+    private readonly SynchronizationContext? _ui;
+    private readonly IDisposable _subscription;
+    private int _disposed;
+
+    public DataManViewModel(
+        IToolHost host,
+        DataManConfiguration? configuration = null,
+        IDataManClient? client = null)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        _ui = SynchronizationContext.Current;
+        Configuration = configuration ?? DataManConfiguration.CreateDefault();
+        _client = client ?? NullDataManClient.Instance;
+        Apply(_client.Current);
+        _subscription = _client.Subscribe(new ReadingObserver(this));
+    }
+
+    public DataManConfiguration Configuration { get; }
+
+    public string Title => "Cognex DataMan";
+
+    public string ToolModel => Configuration.ToolModel;
+
+    public string PortName => _client.Configuration.PortName;
+
+    public string MapNotice =>
+        $"DM80-D2A48A on {PortName}. Trigger sends native DataMan serial (T + CR) and reads until CR. Core projects do not reference this assembly.";
+
+    [ObservableProperty]
+    private string _serialLinkText = LinkState.Disconnected.ToString();
+
+    [ObservableProperty]
+    private string _serialErrorText = "—";
+
+    [ObservableProperty]
+    private string _acquiredData = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TriggerCommand))]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string _commandStatus = "Press Trigger to acquire a code.";
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _subscription.Dispose();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanTrigger))]
+    private async Task TriggerAsync()
+    {
+        IsBusy = true;
+        CommandStatus = "Triggering…";
+        try
+        {
+            var payload = await _client.TriggerAsync().ConfigureAwait(false);
+            Post(() =>
+            {
+                AcquiredData = payload;
+                CommandStatus = "Read complete.";
+            });
+        }
+        catch (Exception ex)
+        {
+            Post(() => CommandStatus = ex.Message);
+        }
+        finally
+        {
+            Post(() => IsBusy = false);
+        }
+    }
+
+    private bool CanTrigger() => !IsBusy;
+
+    private void Apply(DataManReading reading)
+    {
+        SerialLinkText = reading.Channel.Link.ToString();
+        SerialErrorText = string.IsNullOrWhiteSpace(reading.Channel.LastError)
+            ? "—"
+            : reading.Channel.LastError;
+        if (reading.SerialNumber.Freshness != Freshness.Unavailable
+            && !string.IsNullOrWhiteSpace(reading.SerialNumber.Value))
+        {
+            AcquiredData = reading.SerialNumber.Value;
+        }
+    }
+
+    private void Post(Action action)
+    {
+        if (_ui is null)
+        {
+            action();
+            return;
+        }
+
+        _ui.Post(_ => action(), null);
+    }
+
+    private sealed class ReadingObserver : IObserver<DataManReading>
+    {
+        private readonly DataManViewModel _owner;
+
+        public ReadingObserver(DataManViewModel owner) => _owner = owner;
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+
+        public void OnNext(DataManReading value) => _owner.Post(() => _owner.Apply(value));
+    }
+}

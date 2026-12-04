@@ -34,11 +34,13 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private readonly IRobotJogService _jog;
     private readonly IUserPrompt _prompt;
     private readonly ITighteningTelemetry _tightening;
+    private readonly IBarcodeTelemetry _barcode;
     private readonly ScrewLimits _limits;
     private readonly ScrewOverlayBoard _overlay = new();
     private readonly IDisposable _robotSubscription;
     private readonly IDisposable _plcSubscription;
     private readonly IDisposable _tighteningSubscription;
+    private readonly IDisposable _barcodeSubscription;
     private CancellationTokenSource? _deleteHoldCts;
     private int _disposed;
 
@@ -50,7 +52,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         IUserPrompt prompt,
         IUiDispatcher dispatcher,
         HmiConfiguration? configuration = null,
-        ITighteningTelemetry? tightening = null)
+        ITighteningTelemetry? tightening = null,
+        IBarcodeTelemetry? barcode = null)
     {
         _robot = robot;
         _plc = plc;
@@ -60,6 +63,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _prompt = prompt;
         _limits = (configuration ?? HmiConfiguration.CreateDefault()).Process.ScrewLimits;
         _tightening = tightening ?? NullTighteningTelemetry.Instance;
+        _barcode = barcode ?? NullBarcodeTelemetry.Instance;
 
         RobotConnection = IndicatorViewModel.Unavailable("Robot Connection");
         RobotMode = IndicatorViewModel.Unavailable("Robot Mode");
@@ -83,6 +87,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         StationStatusText = "—";
         StationStatusCaption = "sin dato";
         ScrewTitleText = "Screw #—";
+        SerialNumberText = "—";
         TorqueText = "—";
         AngleText = "—";
         DepthText = "—";
@@ -108,6 +113,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _plcSubscription = plc.Snapshots.Subscribe(new DelegateObserver<PlcSnapshot>(snapshot =>
             OnUi(() => Apply(_robot.Current, snapshot, _alarms.CountActiveAsync().GetAwaiter().GetResult()))));
         _tighteningSubscription = _tightening.Snapshots.Subscribe(new DelegateObserver<TighteningSnapshot>(_ =>
+            OnUi(() => Apply(_robot.Current, _plc.Current, _alarms.CountActiveAsync().GetAwaiter().GetResult()))));
+        _barcodeSubscription = _barcode.Snapshots.Subscribe(new DelegateObserver<BarcodeSnapshot>(_ =>
             OnUi(() => Apply(_robot.Current, _plc.Current, _alarms.CountActiveAsync().GetAwaiter().GetResult()))));
     }
 
@@ -220,6 +227,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private string _screwTitleText = "Screw #—";
 
     [ObservableProperty]
+    private string _serialNumberText = "—";
+
+    [ObservableProperty]
     private string _torqueText = "—";
 
     [ObservableProperty]
@@ -246,6 +256,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _robotSubscription.Dispose();
         _plcSubscription.Dispose();
         _tighteningSubscription.Dispose();
+        _barcodeSubscription.Dispose();
     }
 
     [RelayCommand]
@@ -645,6 +656,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         PlcConnection.ApplyFromConnection(plc.Channel);
         ApplyStationStatus(plc);
         ApplyScrewOverlay(plc, _tightening.Current);
+        ApplySerialNumber(_barcode.Current);
         IsStationRunning = IsProcessRunning(plc);
         var alarmKind = activeAlarms > 0 ? IndicatorKind.Warning : IndicatorKind.Normal;
         ActiveAlarms.Apply(activeAlarms.ToString(), alarmKind, Freshness.Live);
@@ -721,6 +733,18 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         {
             Screws[i].Kind = _overlay.Kinds[i];
         }
+    }
+
+    private void ApplySerialNumber(BarcodeSnapshot barcode)
+    {
+        if (barcode.SerialNumber.Freshness == Freshness.Unavailable
+            || string.IsNullOrWhiteSpace(barcode.SerialNumber.Value))
+        {
+            SerialNumberText = "—";
+            return;
+        }
+
+        SerialNumberText = barcode.SerialNumber.Value;
     }
 
     private static int? ReadBolt(PlcSnapshot plc)
