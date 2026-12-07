@@ -24,6 +24,19 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public void Blank_port_hard_defaults_to_23()
+    {
+        var barcode = new RecordingBarcode();
+        using var sut = CreateViewModel(barcode);
+
+        sut.DataManTcpPortText = string.Empty;
+
+        Assert.Equal("23", sut.DataManTcpPortText);
+        Assert.Equal(23, barcode.Port);
+        Assert.Null(sut.DataManEndpointError);
+    }
+
+    [Fact]
     public void Changing_host_is_forwarded_to_barcode_telemetry()
     {
         var barcode = new RecordingBarcode();

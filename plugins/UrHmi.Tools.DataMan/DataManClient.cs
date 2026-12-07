@@ -96,7 +96,7 @@ internal sealed class DataManClient : IDataManClient
 
         if (!DataManConfiguration.IsValidPort(port))
         {
-            throw new ArgumentOutOfRangeException(nameof(port), "tcp.port must be between 1 and 65535.");
+            port = DataManConfiguration.DefaultPort;
         }
 
         var trimmed = host?.Trim() ?? string.Empty;

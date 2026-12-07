@@ -31,10 +31,10 @@ public sealed class DataManToolModuleTests
         using var vm = Assert.IsType<DataManViewModel>(module.CreateViewModel(new FakeHost()));
 
         Assert.Equal("Cognex DataMan", vm.Title);
-        Assert.Equal("—", vm.HostText);
+        Assert.Equal("192.168.111.6", vm.HostText);
         Assert.Equal("23", vm.PortText);
         Assert.Equal("DM80-D2A48A", vm.ToolModel);
-        Assert.Contains("TRIGGER OFF", vm.MapNotice, StringComparison.Ordinal);
+        Assert.Contains("TRIGGER ON", vm.MapNotice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class DataManToolModuleTests
             TimedValue<string>.Live("UNIT-17", now)));
 
         Assert.Equal("UNIT-17", barcode.Current.SerialNumber.Value);
-        Assert.Equal(string.Empty, barcode.Host);
+        Assert.Equal("192.168.111.6", barcode.Host);
         Assert.Equal(23, barcode.Port);
         Assert.Null(module.GetType().Assembly.GetType("UrHmi.Presentation.Dashboard.DashboardViewModel"));
     }

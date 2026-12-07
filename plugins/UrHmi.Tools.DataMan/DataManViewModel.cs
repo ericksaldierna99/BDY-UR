@@ -38,7 +38,7 @@ public sealed partial class DataManViewModel : ObservableObject, IDisposable
     public string PortText => _client.Configuration.Port.ToString(CultureInfo.InvariantCulture);
 
     public string MapNotice =>
-        $"DM80-D2A48A Telnet {_client.Configuration.EndpointDisplay}. Trigger writes ||>TRIGGER OFF then CR LF and reads the SN. Core projects do not reference this assembly.";
+        $"DM80-D2A48A Telnet {_client.Configuration.EndpointDisplay}. Trigger writes ||>TRIGGER ON then CR LF and reads the SN. Core projects do not reference this assembly.";
 
     [ObservableProperty]
     private string _linkText = LinkState.Disconnected.ToString();

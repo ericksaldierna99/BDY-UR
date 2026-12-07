@@ -27,7 +27,7 @@ public sealed class CoreIsolationTests
         var csproj = File.ReadAllText(
             Path.Combine(root, "plugins", "UrHmi.Tools.DataMan", "UrHmi.Tools.DataMan.csproj"));
 
-        Assert.Contains("\"host\": \"\"", pluginJson, StringComparison.Ordinal);
+        Assert.Contains("\"host\": \"192.168.111.6\"", pluginJson, StringComparison.Ordinal);
         Assert.Contains("\"port\": 23", pluginJson, StringComparison.Ordinal);
         Assert.Contains("DM80-D2A48A", pluginJson, StringComparison.Ordinal);
         Assert.DoesNotContain("COM3", pluginJson, StringComparison.Ordinal);

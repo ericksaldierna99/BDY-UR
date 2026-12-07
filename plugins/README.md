@@ -8,4 +8,4 @@ This cell ships `UrHmi.Tools.Screwdriver` (atornillado logic and ViewModel) plus
 
 SpinBridge config lives in the plugin’s `screwdriver.json` (IP `192.168.37.9`, OPC UA `opc.tcp://192.168.37.9:4840`, dashboard HTTP `:80`). That address is not a secret and must not go in `hmi.json` or `ISecretStore`. The plugin probes OPC UA on 4840 and nearby ports, then falls back to the Spin Dashboard HTTP/API on port 80 if OPC is closed. LatestResult final torque (Nm) and final angle (°) map onto the screwdriver UI with Live / Stale / Unavailable. Those values are not UR or PLC tags. Atornillado shows the last OPC UA error.
 
-DataMan config lives in `dataman.json` (empty `tcp.host` until the cell IP is provided, port 23). Trigger writes `||>TRIGGER OFF` then CR LF and reads until CR. Core does not open `SerialPort`. Host and port are shown (and can be changed) in Settings.
+DataMan config lives in `dataman.json` (`tcp.host` **192.168.111.6**, port **23**). Trigger writes `||>TRIGGER ON` then CR LF and reads until CR. Port hard-defaults to 23. Core does not open `SerialPort`. Host and port are shown (and can be changed) in Settings.

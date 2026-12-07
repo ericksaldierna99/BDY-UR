@@ -7,12 +7,12 @@ namespace UrHmi.Tools.DataMan.Tests;
 public sealed class DataManConfigStoreTests
 {
     [Fact]
-    public void Default_is_dm80_on_empty_telnet_host()
+    public void Default_is_dm80_on_cell_telnet_host_port_23()
     {
         var configuration = DataManConfiguration.CreateDefault();
 
         Assert.Equal("DM80-D2A48A", configuration.ToolModel);
-        Assert.Equal(string.Empty, configuration.Host);
+        Assert.Equal("192.168.111.6", configuration.Host);
         Assert.Equal(23, configuration.Port);
         Assert.Empty(configuration.Validate());
     }
@@ -29,7 +29,7 @@ public sealed class DataManConfigStoreTests
             var loaded = DataManConfigStore.LoadOrCreate(directory);
             var json = File.ReadAllText(path);
 
-            Assert.Equal(string.Empty, loaded.Host);
+            Assert.Equal("192.168.111.6", loaded.Host);
             Assert.Equal(23, loaded.Port);
             Assert.Equal("DM80-D2A48A", loaded.ToolModel);
             Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
@@ -67,6 +67,7 @@ public sealed class DataManConfigStoreTests
 
     [Theory]
     [InlineData("")]
+    [InlineData("192.168.111.6")]
     [InlineData("127.0.0.1")]
     [InlineData("dataman.cell")]
     public void Valid_hosts_are_accepted(string host)

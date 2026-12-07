@@ -3,8 +3,7 @@ using System.Net.Sockets;
 namespace UrHmi.Tools.DataMan;
 
 /// <summary>
-/// TCP Telnet endpoint (default port 23) and Open() error text.
-/// Host stays empty until the cell DataMan IP is provided.
+/// TCP Telnet endpoint (default 192.168.111.6:23) and Open() error text.
 /// </summary>
 internal static class DataManEndpoint
 {

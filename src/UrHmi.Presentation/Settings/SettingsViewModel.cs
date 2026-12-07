@@ -217,8 +217,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (!int.TryParse(DataManTcpPortText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port)
             || port is < 1 or > 65535)
         {
-            DataManEndpointError = "tcp.port must be between 1 and 65535.";
-            return;
+            port = 23;
+            if (!string.Equals(DataManTcpPortText, "23", StringComparison.Ordinal))
+            {
+                DataManTcpPortText = "23";
+                return;
+            }
         }
 
         try

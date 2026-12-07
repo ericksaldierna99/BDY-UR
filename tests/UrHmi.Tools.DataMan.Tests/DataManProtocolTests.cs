@@ -5,20 +5,21 @@ namespace UrHmi.Tools.DataMan.Tests;
 public sealed class DataManProtocolTests
 {
     [Fact]
-    public void Tcp_trigger_is_pipe_pipe_gt_trigger_off_cr_lf()
+    public void Tcp_trigger_is_pipe_pipe_gt_trigger_on_cr_lf()
     {
         byte[] expected =
         [
             (byte)'|', (byte)'|', (byte)'>',
             (byte)'T', (byte)'R', (byte)'I', (byte)'G', (byte)'G', (byte)'E', (byte)'R',
             (byte)' ',
-            (byte)'O', (byte)'F', (byte)'F',
+            (byte)'O', (byte)'N',
             0x0D, 0x0A
         ];
 
         Assert.Equal(expected, DataManProtocol.Trigger);
-        Assert.Equal("||>TRIGGER OFF\r\n", DataManProtocol.Text.GetString(DataManProtocol.Trigger));
+        Assert.Equal("||>TRIGGER ON\r\n", DataManProtocol.Text.GetString(DataManProtocol.Trigger));
         Assert.DoesNotContain((byte)'+', DataManProtocol.Trigger);
+        Assert.DoesNotContain("OFF", DataManProtocol.Text.GetString(DataManProtocol.Trigger), StringComparison.Ordinal);
     }
 
     [Fact]

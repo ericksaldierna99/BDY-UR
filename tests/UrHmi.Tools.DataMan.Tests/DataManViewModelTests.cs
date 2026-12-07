@@ -22,7 +22,7 @@ public sealed class DataManViewModelTests
 
         Assert.Equal("PCB-44", sut.AcquiredData);
         Assert.Equal("Read complete.", sut.CommandStatus);
-        Assert.Equal("—", sut.HostText);
+        Assert.Equal("192.168.111.6", sut.HostText);
         Assert.Equal("23", sut.PortText);
     }
 }

@@ -9,7 +9,8 @@ public sealed class DataManClientTests
     public void Start_without_host_records_not_configured()
     {
         var transport = new FakeDataManTransport();
-        using var sut = new DataManClient(DataManConfiguration.CreateDefault(), transport);
+        var configuration = DataManConfiguration.CreateDefault() with { Host = string.Empty };
+        using var sut = new DataManClient(configuration, transport);
 
         sut.Start();
 
@@ -20,6 +21,20 @@ public sealed class DataManClientTests
         Assert.Equal(LinkState.Disconnected, sut.Current.Channel.Link);
         Assert.Contains("not set", sut.Current.Channel.LastError, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("23", sut.Current.Channel.LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Start_uses_default_cell_host_on_port_23()
+    {
+        var transport = new FakeDataManTransport();
+        using var sut = new DataManClient(DataManConfiguration.CreateDefault(), transport);
+
+        sut.Start();
+
+        Assert.Equal("192.168.111.6", transport.LastHost);
+        Assert.Equal(23, transport.LastPort);
+        Assert.True(transport.IsOpen);
+        Assert.Equal(LinkState.Connected, sut.Current.Channel.Link);
     }
 
     [Fact]
@@ -73,7 +88,8 @@ public sealed class DataManClientTests
     public async Task Trigger_when_host_missing_does_not_send_frames()
     {
         var transport = new FakeDataManTransport();
-        using var sut = new DataManClient(DataManConfiguration.CreateDefault(), transport);
+        var configuration = DataManConfiguration.CreateDefault() with { Host = string.Empty };
+        using var sut = new DataManClient(configuration, transport);
         sut.Start();
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TriggerAsync());
@@ -129,5 +145,18 @@ public sealed class DataManClientTests
         Assert.Equal(23, sut.Configuration.Port);
         Assert.Equal("127.0.0.2", transport.LastHost);
         Assert.Equal(2, transport.OpenCalls);
+    }
+
+    [Fact]
+    public void Apply_endpoint_coerces_invalid_port_to_23()
+    {
+        var transport = new FakeDataManTransport();
+        using var sut = new DataManClient(DataManConfiguration.CreateDefault(), transport);
+        sut.Start();
+
+        sut.ApplyEndpoint("192.168.111.6", 0);
+
+        Assert.Equal(23, sut.Configuration.Port);
+        Assert.Equal(23, transport.LastPort);
     }
 }

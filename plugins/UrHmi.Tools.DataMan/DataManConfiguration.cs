@@ -12,7 +12,7 @@ public sealed record DataManConfiguration(
     int ConnectTimeoutMs)
 {
     public const string DefaultToolModel = "DM80-D2A48A";
-    public const string DefaultHost = "";
+    public const string DefaultHost = "192.168.111.6";
     public const int DefaultPort = 23;
     public const int DefaultReadTimeoutMs = 2000;
     public const int DefaultConnectTimeoutMs = 2000;
