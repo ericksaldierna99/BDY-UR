@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Domain;
@@ -31,16 +32,19 @@ public sealed partial class DataManViewModel : ObservableObject, IDisposable
 
     public string ToolModel => Configuration.ToolModel;
 
-    public string PortName => _client.Configuration.PortName;
+    public string HostText =>
+        string.IsNullOrWhiteSpace(_client.Configuration.Host) ? "—" : _client.Configuration.Host;
+
+    public string PortText => _client.Configuration.Port.ToString(CultureInfo.InvariantCulture);
 
     public string MapNotice =>
-        $"DM80-D2A48A on {PortName}. Trigger sends serial trigger ON (+) + CR, then OFF (-) + CR after the read. Core projects do not reference this assembly.";
+        $"DM80-D2A48A Telnet {_client.Configuration.EndpointDisplay}. Trigger writes ||>TRIGGER OFF then CR LF and reads the SN. Core projects do not reference this assembly.";
 
     [ObservableProperty]
-    private string _serialLinkText = LinkState.Disconnected.ToString();
+    private string _linkText = LinkState.Disconnected.ToString();
 
     [ObservableProperty]
-    private string _serialErrorText = "—";
+    private string _linkErrorText = "—";
 
     [ObservableProperty]
     private string _acquiredData = string.Empty;
@@ -90,8 +94,8 @@ public sealed partial class DataManViewModel : ObservableObject, IDisposable
 
     private void Apply(DataManReading reading)
     {
-        SerialLinkText = reading.Channel.Link.ToString();
-        SerialErrorText = string.IsNullOrWhiteSpace(reading.Channel.LastError)
+        LinkText = reading.Channel.Link.ToString();
+        LinkErrorText = string.IsNullOrWhiteSpace(reading.Channel.LastError)
             ? "—"
             : reading.Channel.LastError;
         if (reading.SerialNumber.Freshness != Freshness.Unavailable

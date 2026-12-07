@@ -7,16 +7,13 @@ namespace UrHmi.Tools.DataMan.Tests;
 public sealed class DataManConfigStoreTests
 {
     [Fact]
-    public void Default_is_dm80_on_com3()
+    public void Default_is_dm80_on_empty_telnet_host()
     {
         var configuration = DataManConfiguration.CreateDefault();
 
         Assert.Equal("DM80-D2A48A", configuration.ToolModel);
-        Assert.Equal("COM3", configuration.PortName);
-        Assert.Equal(115200, configuration.BaudRate);
-        Assert.Equal(8, configuration.DataBits);
-        Assert.Equal("None", configuration.Parity);
-        Assert.Equal("One", configuration.StopBits);
+        Assert.Equal(string.Empty, configuration.Host);
+        Assert.Equal(23, configuration.Port);
         Assert.Empty(configuration.Validate());
     }
 
@@ -32,13 +29,14 @@ public sealed class DataManConfigStoreTests
             var loaded = DataManConfigStore.LoadOrCreate(directory);
             var json = File.ReadAllText(path);
 
-            Assert.Equal("COM3", loaded.PortName);
+            Assert.Equal(string.Empty, loaded.Host);
+            Assert.Equal(23, loaded.Port);
             Assert.Equal("DM80-D2A48A", loaded.ToolModel);
             Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("secret", json, StringComparison.OrdinalIgnoreCase);
             using var document = JsonDocument.Parse(json);
             Assert.False(DataManConfigStore.ContainsSensitiveProperty(document.RootElement, out _));
-            Assert.False(SensitiveConfigurationKeys.IsSensitive("portName"));
+            Assert.False(SensitiveConfigurationKeys.IsSensitive("host"));
         }
         finally
         {
@@ -54,11 +52,12 @@ public sealed class DataManConfigStoreTests
         try
         {
             var path = Path.Combine(directory, DataManConfiguration.FileName);
-            File.WriteAllText(path, """{"serial":{"portName":"COM9"},"password":"nope"}""");
+            File.WriteAllText(path, """{"tcp":{"host":"10.0.0.9","port":23},"password":"nope"}""");
 
             var loaded = DataManConfigStore.LoadOrCreate(directory);
 
-            Assert.Equal(DataManConfiguration.DefaultPortName, loaded.PortName);
+            Assert.Equal(DataManConfiguration.DefaultHost, loaded.Host);
+            Assert.Equal(DataManConfiguration.DefaultPort, loaded.Port);
         }
         finally
         {
@@ -67,20 +66,19 @@ public sealed class DataManConfigStoreTests
     }
 
     [Theory]
-    [InlineData("COM3")]
-    [InlineData("com12")]
-    public void Valid_com_ports_are_accepted(string port)
+    [InlineData("")]
+    [InlineData("127.0.0.1")]
+    [InlineData("dataman.cell")]
+    public void Valid_hosts_are_accepted(string host)
     {
-        Assert.True(DataManConfiguration.IsValidPortName(port));
+        Assert.True(DataManConfiguration.IsValidHost(host));
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("COM")]
-    [InlineData("COM0")]
-    [InlineData("LPT1")]
-    public void Invalid_com_ports_are_rejected(string port)
+    [InlineData("COM3")]
+    [InlineData("com12")]
+    public void Com_ports_are_rejected_as_hosts(string host)
     {
-        Assert.False(DataManConfiguration.IsValidPortName(port));
+        Assert.False(DataManConfiguration.IsValidHost(host));
     }
 }

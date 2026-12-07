@@ -121,60 +121,46 @@ public sealed class DataManConfigStore
     {
         public string? ToolModel { get; init; }
 
-        public SerialDocument Serial { get; init; } = new();
+        public TcpDocument Tcp { get; init; } = new();
 
         public DataManConfiguration ToDomain() =>
             new(
                 string.IsNullOrWhiteSpace(ToolModel)
                     ? DataManConfiguration.DefaultToolModel
                     : ToolModel,
-                string.IsNullOrWhiteSpace(Serial.PortName)
-                    ? DataManConfiguration.DefaultPortName
-                    : Serial.PortName.Trim(),
-                Serial.BaudRate <= 0
-                    ? DataManConfiguration.DefaultBaudRate
-                    : Serial.BaudRate,
-                Serial.DataBits <= 0
-                    ? DataManConfiguration.DefaultDataBits
-                    : Serial.DataBits,
-                string.IsNullOrWhiteSpace(Serial.Parity)
-                    ? DataManConfiguration.DefaultParity
-                    : Serial.Parity,
-                string.IsNullOrWhiteSpace(Serial.StopBits)
-                    ? DataManConfiguration.DefaultStopBits
-                    : Serial.StopBits,
-                Serial.ReadTimeoutMs <= 0
+                Tcp.Host?.Trim() ?? DataManConfiguration.DefaultHost,
+                Tcp.Port <= 0
+                    ? DataManConfiguration.DefaultPort
+                    : Tcp.Port,
+                Tcp.ReadTimeoutMs <= 0
                     ? DataManConfiguration.DefaultReadTimeoutMs
-                    : Serial.ReadTimeoutMs);
+                    : Tcp.ReadTimeoutMs,
+                Tcp.ConnectTimeoutMs <= 0
+                    ? DataManConfiguration.DefaultConnectTimeoutMs
+                    : Tcp.ConnectTimeoutMs);
 
         public static Document FromDomain(DataManConfiguration configuration) =>
             new()
             {
                 ToolModel = configuration.ToolModel,
-                Serial = new SerialDocument
+                Tcp = new TcpDocument
                 {
-                    PortName = configuration.PortName,
-                    BaudRate = configuration.BaudRate,
-                    DataBits = configuration.DataBits,
-                    Parity = configuration.Parity,
-                    StopBits = configuration.StopBits,
-                    ReadTimeoutMs = configuration.ReadTimeoutMs
+                    Host = configuration.Host,
+                    Port = configuration.Port,
+                    ReadTimeoutMs = configuration.ReadTimeoutMs,
+                    ConnectTimeoutMs = configuration.ConnectTimeoutMs
                 }
             };
     }
 
-    private sealed class SerialDocument
+    private sealed class TcpDocument
     {
-        public string? PortName { get; init; }
+        public string? Host { get; init; }
 
-        public int BaudRate { get; init; } = DataManConfiguration.DefaultBaudRate;
-
-        public int DataBits { get; init; } = DataManConfiguration.DefaultDataBits;
-
-        public string? Parity { get; init; }
-
-        public string? StopBits { get; init; }
+        public int Port { get; init; } = DataManConfiguration.DefaultPort;
 
         public int ReadTimeoutMs { get; init; } = DataManConfiguration.DefaultReadTimeoutMs;
+
+        public int ConnectTimeoutMs { get; init; } = DataManConfiguration.DefaultConnectTimeoutMs;
     }
 }

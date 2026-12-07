@@ -13,9 +13,9 @@ public sealed class NullDataManClient : IDataManClient
     }
 
     public Task<string> TriggerAsync(CancellationToken cancellationToken = default) =>
-        Task.FromException<string>(new InvalidOperationException("DataMan serial client is not configured."));
+        Task.FromException<string>(new InvalidOperationException("DataMan TCP client is not configured."));
 
-    public void ApplyPortName(string portName)
+    public void ApplyEndpoint(string host, int port)
     {
     }
 

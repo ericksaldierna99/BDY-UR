@@ -3,7 +3,7 @@ using UrHmi.Domain.Process;
 
 namespace UrHmi.Tools.DataMan;
 
-internal sealed class DataManSerialClient : IDataManClient
+internal sealed class DataManClient : IDataManClient
 {
     private readonly IDataManTransport _transport;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -13,7 +13,7 @@ internal sealed class DataManSerialClient : IDataManClient
     private DataManReading _current = DataManReading.Unavailable();
     private bool _disposed;
 
-    public DataManSerialClient(DataManConfiguration configuration, IDataManTransport transport)
+    public DataManClient(DataManConfiguration configuration, IDataManTransport transport)
     {
         _configuration = configuration ?? DataManConfiguration.CreateDefault();
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
@@ -43,7 +43,7 @@ internal sealed class DataManSerialClient : IDataManClient
             }
             catch (Exception)
             {
-                // LastError is already published; the HMI must stay up if COM is busy.
+                // LastError is already published; the HMI must stay up if TCP is down.
             }
         }
         finally
@@ -55,14 +55,12 @@ internal sealed class DataManSerialClient : IDataManClient
     public async Task<string> TriggerAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var sentOn = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             EnsureOpenLocked();
             _transport.DiscardInBuffer();
-            _transport.Write(DataManProtocol.TriggerOn);
-            sentOn = true;
+            _transport.Write(DataManProtocol.Trigger);
             var raw = _transport.ReadUntilCr(TimeSpan.FromMilliseconds(_configuration.ReadTimeoutMs));
             var payload = DataManProtocol.Normalize(raw);
             if (string.IsNullOrWhiteSpace(payload))
@@ -83,56 +81,37 @@ internal sealed class DataManSerialClient : IDataManClient
         }
         finally
         {
-            if (sentOn)
-            {
-                try
-                {
-                    _transport.Write(DataManProtocol.TriggerOff);
-                }
-                catch (Exception)
-                {
-                    // Keep the original trigger/read error; OFF is best-effort.
-                }
-            }
-
             _gate.Release();
         }
     }
 
-    public void ApplyPortName(string portName)
+    public void ApplyEndpoint(string host, int port)
     {
-        if (!DataManConfiguration.IsValidPortName(portName))
+        if (!DataManConfiguration.IsValidHost(host))
         {
-            throw new ArgumentException("serial.portName must be a COM port such as COM3.", nameof(portName));
+            throw new ArgumentException(
+                "tcp.host must be empty, an IP, or a host name — not a COM port.",
+                nameof(host));
         }
 
-        var trimmed = portName.Trim();
+        if (!DataManConfiguration.IsValidPort(port))
+        {
+            throw new ArgumentOutOfRangeException(nameof(port), "tcp.port must be between 1 and 65535.");
+        }
+
+        var trimmed = host?.Trim() ?? string.Empty;
         _gate.Wait();
         try
         {
-            if (string.Equals(_configuration.PortName, trimmed, StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(_configuration.Host, trimmed, StringComparison.OrdinalIgnoreCase)
+                && _configuration.Port == port
                 && _transport.IsOpen)
             {
                 return;
             }
 
-            _configuration = _configuration with { PortName = trimmed };
-            try
-            {
-                _transport.Open(_configuration);
-                var now = DateTimeOffset.UtcNow;
-                Publish(new DataManReading(
-                    new ChannelHealth(BarcodeSnapshot.ChannelId, LinkState.Connected, now, TimeSpan.Zero, null),
-                    Current.SerialNumber));
-            }
-            catch (Exception ex)
-            {
-                var message = ex.InnerException is null
-                    ? DataManPort.DescribeOpenFailure(_configuration.PortName, ex)
-                    : ex.Message;
-                Publish(DataManReading.Unavailable(message));
-                throw new InvalidOperationException(message, ex);
-            }
+            _configuration = _configuration with { Host = trimmed, Port = port };
+            EnsureOpenLocked(force: true);
         }
         finally
         {
@@ -164,9 +143,9 @@ internal sealed class DataManSerialClient : IDataManClient
         _gate.Dispose();
     }
 
-    private void EnsureOpenLocked()
+    private void EnsureOpenLocked(bool force = false)
     {
-        if (_transport.IsOpen)
+        if (!force && _transport.IsOpen)
         {
             return;
         }
@@ -187,7 +166,7 @@ internal sealed class DataManSerialClient : IDataManClient
         catch (Exception ex)
         {
             var message = ex.InnerException is null
-                ? DataManPort.DescribeOpenFailure(_configuration.PortName, ex)
+                ? DataManEndpoint.DescribeOpenFailure(_configuration, ex)
                 : ex.Message;
             Publish(DataManReading.Unavailable(message));
             throw new InvalidOperationException(message, ex);
@@ -211,10 +190,10 @@ internal sealed class DataManSerialClient : IDataManClient
 
     private sealed class Unsub : IDisposable
     {
-        private readonly DataManSerialClient _owner;
+        private readonly DataManClient _owner;
         private readonly IObserver<DataManReading> _observer;
 
-        public Unsub(DataManSerialClient owner, IObserver<DataManReading> observer)
+        public Unsub(DataManClient owner, IObserver<DataManReading> observer)
         {
             _owner = owner;
             _observer = observer;

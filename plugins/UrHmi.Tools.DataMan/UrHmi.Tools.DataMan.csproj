@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>UrHmi.Tools.DataMan</RootNamespace>
     <AssemblyName>UrHmi.Tools.DataMan</AssemblyName>
-    <Description>Cell-specific Cognex DataMan serial tool module. Core projects must not reference this assembly.</Description>
+    <Description>Cell-specific Cognex DataMan TCP Telnet tool module. Core projects must not reference this assembly.</Description>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
@@ -21,7 +21,6 @@
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <PackageReference Include="System.IO.Ports" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="UrHmi.Tools.DataMan.Tests" />
@@ -42,13 +41,8 @@
       <_PluginCopy Include="$(ProjectDir)dataman.json" />
       <_PluginRuntime Include="$(TargetDir)*.dll" />
       <_PluginRuntime Remove="$(TargetDir)UrHmi.*.dll" />
-      <_PluginRuntime Remove="$(TargetDir)System.IO.Ports.dll" />
-      <_WinSerial Include="$(TargetDir)runtimes\win\lib\net*\System.IO.Ports.dll" />
-      <_PluginRuntimes Include="$(TargetDir)runtimes\**\*.*" />
     </ItemGroup>
     <Copy SourceFiles="@(_PluginCopy)" DestinationFolder="$(_AppPluginsDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_PluginRuntime)" DestinationFolder="$(_AppPluginsDir)" SkipUnchangedFiles="true" Condition="'@(_PluginRuntime)' != ''" />
-    <Copy SourceFiles="@(_WinSerial)" DestinationFiles="$(_AppPluginsDir)System.IO.Ports.dll" SkipUnchangedFiles="true" Condition="'@(_WinSerial)' != ''" />
-    <Copy SourceFiles="@(_PluginRuntimes)" DestinationFiles="@(_PluginRuntimes->'$(_AppPluginsDir)runtimes\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" Condition="'@(_PluginRuntimes)' != ''" />
   </Target>
 </Project>

@@ -3,17 +3,16 @@ using System.Text;
 namespace UrHmi.Tools.DataMan;
 
 /// <summary>
-/// Station DataMan RS-232 serial trigger (Setup Tool Custom Commands):
-/// ON <c>+</c> + CR, payload until CR, then OFF <c>-</c> + CR.
-/// Stays in this plugin; HMI core does not send serial frames.
+/// DataMan Telnet (TCP 23): write <c>||&gt;TRIGGER OFF</c> then CR LF, read SN until CR.
+/// Stays in this plugin; HMI core does not open sockets. Do not send native <c>T</c> or serial <c>+</c>/<c>-</c>.
 /// </summary>
 internal static class DataManProtocol
 {
     public const byte CarriageReturn = 0x0D;
 
-    public static readonly byte[] TriggerOn = [(byte)'+', CarriageReturn];
+    public const byte LineFeed = 0x0A;
 
-    public static readonly byte[] TriggerOff = [(byte)'-', CarriageReturn];
+    public static readonly byte[] Trigger = "||>TRIGGER OFF\r\n"u8.ToArray();
 
     public static readonly Encoding Text = Encoding.ASCII;
 

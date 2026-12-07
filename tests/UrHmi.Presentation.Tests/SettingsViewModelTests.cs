@@ -12,38 +12,40 @@ namespace UrHmi.Presentation.Tests;
 public sealed class SettingsViewModelTests
 {
     [Fact]
-    public void DataMan_card_shows_plugin_port_and_model()
+    public void DataMan_card_shows_plugin_host_port_and_model()
     {
         var barcode = new RecordingBarcode();
         using var sut = CreateViewModel(barcode);
 
         Assert.Equal("DM80-D2A48A", sut.DataManModelText);
-        Assert.Equal("COM3", sut.DataManPortText);
-        Assert.Null(sut.DataManPortError);
+        Assert.Equal(string.Empty, sut.DataManHostText);
+        Assert.Equal("23", sut.DataManTcpPortText);
+        Assert.Null(sut.DataManEndpointError);
     }
 
     [Fact]
-    public void Changing_com_port_is_forwarded_to_barcode_telemetry()
+    public void Changing_host_is_forwarded_to_barcode_telemetry()
     {
         var barcode = new RecordingBarcode();
         using var sut = CreateViewModel(barcode);
 
-        sut.DataManPortText = "COM4";
+        sut.DataManHostText = "127.0.0.1";
 
-        Assert.Equal("COM4", barcode.PortName);
-        Assert.Null(sut.DataManPortError);
+        Assert.Equal("127.0.0.1", barcode.Host);
+        Assert.Equal(23, barcode.Port);
+        Assert.Null(sut.DataManEndpointError);
     }
 
     [Fact]
-    public void Invalid_com_port_surfaces_on_the_settings_card()
+    public void Com_port_as_host_surfaces_on_the_settings_card()
     {
         var barcode = new RecordingBarcode();
         using var sut = CreateViewModel(barcode);
 
-        sut.DataManPortText = "LPT1";
+        sut.DataManHostText = "COM3";
 
-        Assert.Equal("COM3", barcode.PortName);
-        Assert.Contains("COM", sut.DataManPortError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(string.Empty, barcode.Host);
+        Assert.Contains("COM", sut.DataManEndpointError, StringComparison.OrdinalIgnoreCase);
     }
 
     private static SettingsViewModel CreateViewModel(RecordingBarcode barcode) =>
@@ -60,19 +62,22 @@ public sealed class SettingsViewModelTests
 
         public IObservable<BarcodeSnapshot> Snapshots { get; } = Never.Instance;
 
-        public string PortName { get; private set; } = "COM3";
+        public string Host { get; private set; } = string.Empty;
+
+        public int Port { get; private set; } = 23;
 
         public string Model => "DM80-D2A48A";
 
-        public void ApplyPortName(string portName)
+        public void ApplyEndpoint(string host, int port)
         {
-            if (!portName.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
-                || portName.Equals("COM0", StringComparison.OrdinalIgnoreCase))
+            if (host.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
+                && host.Length > 3)
             {
-                throw new ArgumentException("serial.portName must be a COM port such as COM3.", nameof(portName));
+                throw new ArgumentException("tcp.host must be empty, an IP, or a host name — not a COM port.", nameof(host));
             }
 
-            PortName = portName.Trim();
+            Host = host.Trim();
+            Port = port;
         }
 
         private sealed class Never : IObservable<BarcodeSnapshot>

@@ -54,12 +54,14 @@
             <TextBlock Style="{DynamicResource DeviceCardTitleStyle}" Text="DataMan" />
             <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Model" />
             <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding DataManModelText, Mode=OneWay}" />
-            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="COM port" />
-            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding DataManPortText, UpdateSourceTrigger=LostFocus}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Host" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding DataManHostText, UpdateSourceTrigger=LostFocus}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Port" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding DataManTcpPortText, UpdateSourceTrigger=LostFocus}" />
             <TextBlock Style="{DynamicResource BodyTextStyle}"
                        Foreground="{DynamicResource Brush.Fault}"
                        TextWrapping="Wrap"
-                       Text="{Binding DataManPortError}" />
+                       Text="{Binding DataManEndpointError}" />
           </StackPanel>
         </Border>
         <Border Style="{DynamicResource DeviceCardStyle}">

@@ -31,9 +31,10 @@ public sealed class DataManToolModuleTests
         using var vm = Assert.IsType<DataManViewModel>(module.CreateViewModel(new FakeHost()));
 
         Assert.Equal("Cognex DataMan", vm.Title);
-        Assert.Equal("COM3", vm.PortName);
+        Assert.Equal("—", vm.HostText);
+        Assert.Equal("23", vm.PortText);
         Assert.Equal("DM80-D2A48A", vm.ToolModel);
-        Assert.Contains("COM3", vm.MapNotice, StringComparison.Ordinal);
+        Assert.Contains("TRIGGER OFF", vm.MapNotice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -50,7 +51,8 @@ public sealed class DataManToolModuleTests
             TimedValue<string>.Live("UNIT-17", now)));
 
         Assert.Equal("UNIT-17", barcode.Current.SerialNumber.Value);
-        Assert.Equal("COM3", barcode.PortName);
+        Assert.Equal(string.Empty, barcode.Host);
+        Assert.Equal(23, barcode.Port);
         Assert.Null(module.GetType().Assembly.GetType("UrHmi.Presentation.Dashboard.DashboardViewModel"));
     }
 }
@@ -96,8 +98,8 @@ internal sealed class FeedDataManClient : IDataManClient
         return Task.FromResult(value);
     }
 
-    public void ApplyPortName(string portName) =>
-        _configuration = _configuration with { PortName = portName };
+    public void ApplyEndpoint(string host, int port) =>
+        _configuration = _configuration with { Host = host, Port = port };
 
     public IDisposable Subscribe(IObserver<DataManReading> observer) => _feed.Subscribe(observer);
 

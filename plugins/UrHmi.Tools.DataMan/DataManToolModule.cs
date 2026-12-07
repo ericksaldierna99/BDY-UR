@@ -28,13 +28,24 @@ public sealed class DataManToolModule : IToolModule, IBarcodeTelemetry
 
     public IReadOnlyList<string> RequiredPlcTags => [];
 
-    public string PortName
+    public string Host
     {
         get
         {
             lock (_gate)
             {
-                return (_client?.Configuration ?? _configuration).PortName;
+                return (_client?.Configuration ?? _configuration).Host;
+            }
+        }
+    }
+
+    public int Port
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return (_client?.Configuration ?? _configuration).Port;
             }
         }
     }
@@ -65,17 +76,24 @@ public sealed class DataManToolModule : IToolModule, IBarcodeTelemetry
 
     public void Activate() => EnsureClient();
 
-    public void ApplyPortName(string portName)
+    public void ApplyEndpoint(string host, int port)
     {
-        if (!DataManConfiguration.IsValidPortName(portName))
+        if (!DataManConfiguration.IsValidHost(host))
         {
-            throw new ArgumentException("serial.portName must be a COM port such as COM3.", nameof(portName));
+            throw new ArgumentException(
+                "tcp.host must be empty, an IP, or a host name — not a COM port.",
+                nameof(host));
+        }
+
+        if (!DataManConfiguration.IsValidPort(port))
+        {
+            throw new ArgumentOutOfRangeException(nameof(port), "tcp.port must be between 1 and 65535.");
         }
 
         var client = EnsureClient();
-        var updated = client.Configuration with { PortName = portName.Trim() };
+        var updated = client.Configuration with { Host = host?.Trim() ?? string.Empty, Port = port };
         DataManConfigStore.Save(updated, DataManConfigStore.ResolvePath());
-        client.ApplyPortName(updated.PortName);
+        client.ApplyEndpoint(updated.Host, updated.Port);
         lock (_gate)
         {
             _configuration = updated;
@@ -92,7 +110,7 @@ public sealed class DataManToolModule : IToolModule, IBarcodeTelemetry
 
     internal static IDataManClient CreateLiveClient(DataManConfiguration configuration)
     {
-        var client = new DataManSerialClient(configuration, new SerialPortDataManTransport());
+        var client = new DataManClient(configuration, new TcpDataManTransport());
         client.Start();
         return client;
     }

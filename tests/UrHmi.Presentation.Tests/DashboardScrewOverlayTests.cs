@@ -195,11 +195,13 @@ public sealed class DashboardScrewOverlayTests
 
         public IObservable<BarcodeSnapshot> Snapshots => this;
 
-        public string PortName => "COM3";
+        public string Host => string.Empty;
+
+        public int Port => 23;
 
         public string Model => "DM80-D2A48A";
 
-        public void ApplyPortName(string portName)
+        public void ApplyEndpoint(string host, int port)
         {
         }
 

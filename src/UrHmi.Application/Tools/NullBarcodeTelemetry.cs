@@ -11,11 +11,13 @@ public sealed class NullBarcodeTelemetry : IBarcodeTelemetry
 
     public IObservable<BarcodeSnapshot> Snapshots => Never.Instance;
 
-    public string PortName => "—";
+    public string Host => string.Empty;
+
+    public int Port => 23;
 
     public string Model => "—";
 
-    public void ApplyPortName(string portName)
+    public void ApplyEndpoint(string host, int port)
     {
     }
 

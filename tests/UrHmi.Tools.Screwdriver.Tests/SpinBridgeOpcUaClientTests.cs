@@ -15,7 +15,7 @@ public sealed class SpinBridgeOpcUaClientTests
             value.Channel.Link == LinkState.Connected
             && value.TorqueNm.Freshness == Freshness.Live);
 
-        Assert.Equal("opc.tcp://10.42.0.1:4840", Assert.Single(channel.ConnectCalls));
+        Assert.Equal("opc.tcp://192.168.37.9:4840", Assert.Single(channel.ConnectCalls));
         Assert.Equal(2.4, reading.TorqueNm.Value);
         Assert.Equal(30, reading.AngleDeg.Value);
         Assert.Equal(Freshness.Live, reading.AngleDeg.Freshness);
@@ -347,7 +347,7 @@ public sealed class SpinBridgeOpcUaClientTests
         client.Start();
 
         var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
-        Assert.Equal("opc.tcp://10.42.0.1:4841", Assert.Single(channel.ConnectCalls));
+        Assert.Equal("opc.tcp://192.168.37.9:4841", Assert.Single(channel.ConnectCalls));
         Assert.Equal(1.2, reading.TorqueNm.Value);
         Assert.Contains(probe.Calls, call => call.Port == 4840);
         Assert.Contains(probe.Calls, call => call.Port == 4841);
@@ -372,12 +372,12 @@ public sealed class SpinBridgeOpcUaClientTests
             value.TorqueNm.Freshness == Freshness.Live
             && value.Channel.LastError is not null);
 
-        Assert.Equal("http://10.42.0.1:80", Assert.Single(http.Calls));
+        Assert.Equal("http://192.168.37.9:80", Assert.Single(http.Calls));
         Assert.Equal(0, reading.TorqueNm.Value);
         Assert.Equal(1.5, reading.AngleDeg.Value);
         Assert.Contains("OPC UA", reading.Channel.LastError, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("HTTP", reading.Channel.LastError, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("opc.tcp://10.42.0.1:4840 closed", reading.Channel.LastError, StringComparison.Ordinal);
+        Assert.Contains("opc.tcp://192.168.37.9:4840 closed", reading.Channel.LastError, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -396,10 +396,10 @@ public sealed class SpinBridgeOpcUaClientTests
             value.Channel.Link == LinkState.Disconnected
             && value.Channel.LastError is not null);
 
-        Assert.Equal("opc.tcp://10.42.0.1:4840", Assert.Single(channel.ConnectCalls));
-        Assert.Contains("opc.tcp://10.42.0.1:4840", reading.Channel.LastError, StringComparison.Ordinal);
+        Assert.Equal("opc.tcp://192.168.37.9:4840", Assert.Single(channel.ConnectCalls));
+        Assert.Contains("opc.tcp://192.168.37.9:4840", reading.Channel.LastError, StringComparison.Ordinal);
         Assert.Contains("Invalid URI", reading.Channel.LastError, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("OPC UA 10.42.0.1 ", reading.Channel.LastError, StringComparison.Ordinal);
+        Assert.DoesNotContain("OPC UA 192.168.37.9 ", reading.Channel.LastError, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -440,7 +440,7 @@ public sealed class SpinBridgeOpcUaClientTests
         var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
         Assert.True(attempts >= 2);
         Assert.Equal(1, reading.TorqueNm.Value);
-        Assert.All(channel.ConnectCalls, url => Assert.Equal("opc.tcp://10.42.0.1:4840", url));
+        Assert.All(channel.ConnectCalls, url => Assert.Equal("opc.tcp://192.168.37.9:4840", url));
     }
 
     private static bool IndicatorLive(SpinBridgeReading reading) =>

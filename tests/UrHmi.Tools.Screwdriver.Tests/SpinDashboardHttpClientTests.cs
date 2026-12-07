@@ -29,7 +29,7 @@ public sealed class SpinDashboardHttpClientTests
             "application/json");
 
         using var client = new SpinDashboardHttpClient(handler);
-        var read = await client.ReadLatestAsync("http://10.42.0.1:80", CancellationToken.None);
+        var read = await client.ReadLatestAsync("http://192.168.37.9:80", CancellationToken.None);
 
         Assert.Equal(0, read.TorqueNm);
         Assert.Equal(12, read.AngleDeg);
@@ -41,7 +41,7 @@ public sealed class SpinDashboardHttpClientTests
     public async Task Missing_json_results_return_an_error()
     {
         using var client = new SpinDashboardHttpClient(new MapHandler());
-        var read = await client.ReadLatestAsync("http://10.42.0.1:80", CancellationToken.None);
+        var read = await client.ReadLatestAsync("http://192.168.37.9:80", CancellationToken.None);
 
         Assert.Null(read.TorqueNm);
         Assert.Null(read.AngleDeg);
@@ -77,7 +77,7 @@ public sealed class SpinDashboardHttpClientTests
             "application/json");
 
         using var client = new SpinDashboardHttpClient(handler);
-        var read = await client.ReadLatestAsync("http://10.42.0.1:80", CancellationToken.None);
+        var read = await client.ReadLatestAsync("http://192.168.37.9:80", CancellationToken.None);
 
         Assert.Equal(0, read.TorqueNm);
         Assert.Equal(2.5, read.AngleDeg);
@@ -127,7 +127,7 @@ public sealed class SpinDashboardHttpClientTests
         handler["/api/v2/joining-results?limit=1"] = (200, resultsJson, "application/json");
 
         using var client = new SpinDashboardHttpClient(handler);
-        var read = await client.ReadLatestAsync("http://10.42.0.1:80", CancellationToken.None);
+        var read = await client.ReadLatestAsync("http://192.168.37.9:80", CancellationToken.None);
 
         Assert.Equal(0, read.TorqueNm);
         Assert.Equal(1.5, read.AngleDeg);

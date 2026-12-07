@@ -10,7 +10,9 @@ internal sealed class FakeDataManTransport : IDataManTransport
 
     public int OpenCalls { get; private set; }
 
-    public string? LastPortName { get; private set; }
+    public string? LastHost { get; private set; }
+
+    public int LastPort { get; private set; }
 
     public bool IsOpen { get; private set; }
 
@@ -21,7 +23,15 @@ internal sealed class FakeDataManTransport : IDataManTransport
     public void Open(DataManConfiguration configuration)
     {
         OpenCalls++;
-        LastPortName = configuration.PortName;
+        LastHost = configuration.Host;
+        LastPort = configuration.Port;
+        if (string.IsNullOrWhiteSpace(configuration.Host))
+        {
+            IsOpen = false;
+            throw OpenError
+                ?? new InvalidOperationException("DataMan host is not set. Enter the IP in Settings when it is provided. Default TCP port is 23 (Telnet).");
+        }
+
         if (OpenError is not null)
         {
             IsOpen = false;

@@ -20,7 +20,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IBarcodeTelemetry _barcode;
     private readonly IDisposable _robotSubscription;
     private int _disposed;
-    private bool _portReady;
+    private bool _endpointReady;
 
     public SettingsViewModel(
         HmiConfiguration configuration,
@@ -41,8 +41,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ? "robot.ip is not set; Test connection will not open sockets."
             : "Use Test connection to sample Dashboard Server and RTDE, or Reconnect to restart both channels.";
         DataManModelText = _barcode.Model;
-        DataManPortText = _barcode.PortName;
-        _portReady = true;
+        DataManHostText = _barcode.Host;
+        DataManTcpPortText = _barcode.Port.ToString(CultureInfo.InvariantCulture);
+        _endpointReady = true;
         _robotSubscription = robot.Snapshots.Subscribe(new DelegateObserver<RobotSnapshot>(snapshot =>
             OnUi(() => ApplySnapshot(snapshot))));
     }
@@ -114,10 +115,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private string _probeSummary = string.Empty;
 
     [ObservableProperty]
-    private string _dataManPortText = "—";
+    private string _dataManHostText = string.Empty;
 
     [ObservableProperty]
-    private string? _dataManPortError;
+    private string _dataManTcpPortText = "23";
+
+    [ObservableProperty]
+    private string? _dataManEndpointError;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
@@ -199,21 +203,32 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ProbeSummary = probe.Summary;
     }
 
-    partial void OnDataManPortTextChanged(string value)
+    partial void OnDataManHostTextChanged(string value) => TryApplyEndpoint();
+
+    partial void OnDataManTcpPortTextChanged(string value) => TryApplyEndpoint();
+
+    private void TryApplyEndpoint()
     {
-        if (!_portReady)
+        if (!_endpointReady)
         {
+            return;
+        }
+
+        if (!int.TryParse(DataManTcpPortText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port)
+            || port is < 1 or > 65535)
+        {
+            DataManEndpointError = "tcp.port must be between 1 and 65535.";
             return;
         }
 
         try
         {
-            _barcode.ApplyPortName(value);
-            DataManPortError = null;
+            _barcode.ApplyEndpoint(DataManHostText, port);
+            DataManEndpointError = null;
         }
         catch (Exception ex)
         {
-            DataManPortError = ex.Message;
+            DataManEndpointError = ex.Message;
         }
     }
 

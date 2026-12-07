@@ -10,5 +10,5 @@ public interface IDataManClient : IObservable<DataManReading>, IDisposable
 
     Task<string> TriggerAsync(CancellationToken cancellationToken = default);
 
-    void ApplyPortName(string portName);
+    void ApplyEndpoint(string host, int port);
 }

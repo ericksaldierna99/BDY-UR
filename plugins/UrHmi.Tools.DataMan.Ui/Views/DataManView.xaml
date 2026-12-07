@@ -14,19 +14,25 @@
             <TextBlock Style="{DynamicResource MetricValueStyle}" Text="{Binding ToolModel}" />
           </StackPanel>
         </Border>
-        <Border Style="{DynamicResource MetricCardStyle}" MinWidth="140">
+        <Border Style="{DynamicResource MetricCardStyle}" MinWidth="180">
           <StackPanel>
-            <TextBlock Style="{DynamicResource MetricLabelStyle}" Text="COM port" />
-            <TextBlock Style="{DynamicResource MetricValueStyle}" Text="{Binding PortName}" />
+            <TextBlock Style="{DynamicResource MetricLabelStyle}" Text="Host" />
+            <TextBlock Style="{DynamicResource MetricValueStyle}" Text="{Binding HostText}" />
+          </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource MetricCardStyle}" MinWidth="100">
+          <StackPanel>
+            <TextBlock Style="{DynamicResource MetricLabelStyle}" Text="Port" />
+            <TextBlock Style="{DynamicResource MetricValueStyle}" Text="{Binding PortText}" />
           </StackPanel>
         </Border>
         <Border Style="{DynamicResource MetricCardStyle}" MinWidth="220">
           <StackPanel>
-            <TextBlock Style="{DynamicResource MetricLabelStyle}" Text="Serial link" />
-            <TextBlock Style="{DynamicResource MetricValueStyle}" Text="{Binding SerialLinkText}" />
-            <TextBlock Style="{DynamicResource MetricLabelStyle}" Margin="0,8,0,0" Text="Last serial error" />
+            <TextBlock Style="{DynamicResource MetricLabelStyle}" Text="TCP link" />
+            <TextBlock Style="{DynamicResource MetricValueStyle}" Text="{Binding LinkText}" />
+            <TextBlock Style="{DynamicResource MetricLabelStyle}" Margin="0,8,0,0" Text="Last TCP error" />
             <TextBlock Style="{DynamicResource BodyTextStyle}"
-                       Text="{Binding SerialErrorText}"
+                       Text="{Binding LinkErrorText}"
                        TextWrapping="Wrap" />
           </StackPanel>
         </Border>
