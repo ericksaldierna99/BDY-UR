@@ -15,6 +15,9 @@ public sealed class HmiConfigurationValidatorTests
 
         Assert.Empty(errors);
         Assert.Equal(HmiConfiguration.DefaultRobotIp, config.Robot.Ip);
+        Assert.Equal(HmiConfiguration.DefaultToolsHost, config.Tools.Host);
+        Assert.Equal("192.168.37.105", config.Robot.Ip);
+        Assert.Equal("192.168.37.9", config.Tools.Host);
     }
 
     [Fact]
@@ -46,6 +49,43 @@ public sealed class HmiConfigurationValidatorTests
         var errors = _validator.Validate(config);
 
         Assert.Contains(errors, e => e.Contains("plc.transport", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Selected_tool_must_be_enabled()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Tools = new ToolsConfiguration("alpha", ["other"])
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("tools.selectedId", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Invalid_tools_host_is_rejected()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Tools = new ToolsConfiguration("cell-tool", ["cell-tool"], "not-an-ip")
+        };
+
+        var errors = _validator.Validate(config);
+
+        Assert.Contains(errors, e => e.Contains("tools.host", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Selected_tool_in_enabled_list_is_valid()
+    {
+        var config = HmiConfiguration.CreateDefault() with
+        {
+            Tools = new ToolsConfiguration("cell-tool", ["cell-tool"])
+        };
+
+        Assert.Empty(_validator.Validate(config));
     }
 
     [Fact]

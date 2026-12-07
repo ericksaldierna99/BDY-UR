@@ -34,6 +34,15 @@
         </Border>
         <Border Style="{DynamicResource DeviceCardStyle}">
           <StackPanel>
+            <TextBlock Style="{DynamicResource DeviceCardTitleStyle}" Text="Atornillado" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="SpinBridge IP" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding SpinBridgeIp, Mode=OneWay}" />
+            <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="OPC UA" />
+            <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding SpinBridgeOpcEndpoint, Mode=OneWay}" />
+          </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource DeviceCardStyle}">
+          <StackPanel>
             <TextBlock Style="{DynamicResource DeviceCardTitleStyle}" Text="Connection diagnostics" />
             <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Dashboard link" />
             <TextBlock Style="{DynamicResource BodyTextStyle}" Text="{Binding DashboardLinkText}" />

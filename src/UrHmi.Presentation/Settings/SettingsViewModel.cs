@@ -56,6 +56,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string PlcTransport => Configuration.Plc.Transport;
 
+    public string SpinBridgeIp => string.IsNullOrWhiteSpace(Configuration.Tools.Host)
+        ? "(not set)"
+        : Configuration.Tools.Host;
+
+    public string SpinBridgeOpcEndpoint => string.IsNullOrWhiteSpace(Configuration.Tools.Host)
+        ? "(not set)"
+        : $"opc.tcp://{Configuration.Tools.Host}:4840";
+
     public string Notice =>
         "Connection diagnostics are available. Applying IP/interval edits, permissions, and secret storage are not in this phase. Secrets are not stored in JSON.";
 
