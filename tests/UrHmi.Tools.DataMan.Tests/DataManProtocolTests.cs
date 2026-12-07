@@ -28,4 +28,17 @@ public sealed class DataManProtocolTests
         Assert.Equal("ABC123", DataManProtocol.Normalize(" ABC123\r\n"));
         Assert.Equal("SN", DataManProtocol.Normalize("SN\0"));
     }
+
+    [Theory]
+    [InlineData("||>TRIGGER ON\r\nUNIT-17\r\n", "UNIT-17")]
+    [InlineData("||>TRIGGER ON\nSN-9911\n", "SN-9911")]
+    [InlineData("TRIGGER ON\nABC123", "ABC123")]
+    [InlineData("ABC123\n", "ABC123")]
+    [InlineData("ABC123", "ABC123")]
+    [InlineData("||>TRIGGER ON", "")]
+    [InlineData("||>TRIGGER ON\r\n", "")]
+    public void ExtractSerial_strips_command_echo_and_terminators(string payload, string expected)
+    {
+        Assert.Equal(expected, DataManProtocol.ExtractSerial(payload));
+    }
 }

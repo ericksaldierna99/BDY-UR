@@ -10,5 +10,5 @@ internal interface IDataManTransport : IDisposable
 
     void Write(ReadOnlySpan<byte> bytes);
 
-    string ReadUntilCr(TimeSpan timeout);
+    string ReadReply(TimeSpan timeout);
 }

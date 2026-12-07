@@ -47,7 +47,7 @@ internal sealed class FakeDataManTransport : IDataManTransport
 
     public void Write(ReadOnlySpan<byte> bytes) => Written.Add(bytes.ToArray());
 
-    public string ReadUntilCr(TimeSpan timeout)
+    public string ReadReply(TimeSpan timeout)
     {
         if (ReadError is not null)
         {
@@ -56,7 +56,7 @@ internal sealed class FakeDataManTransport : IDataManTransport
 
         if (Incoming.Count == 0)
         {
-            throw new TimeoutException("No DataMan payload queued.");
+            return string.Empty;
         }
 
         return Incoming.Dequeue();

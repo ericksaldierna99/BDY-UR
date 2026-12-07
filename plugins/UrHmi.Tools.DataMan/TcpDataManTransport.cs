@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using System.Text;
 
 namespace UrHmi.Tools.DataMan;
 
@@ -79,19 +78,24 @@ internal sealed class TcpDataManTransport : IDataManTransport
         stream.Write(bytes);
     }
 
-    public string ReadUntilCr(TimeSpan timeout)
+    public string ReadReply(TimeSpan timeout)
     {
         var stream = RequireOpen();
         var previous = stream.ReadTimeout;
-        stream.ReadTimeout = timeout <= TimeSpan.Zero
-            ? previous
-            : (int)Math.Clamp(timeout.TotalMilliseconds, 1, int.MaxValue);
+        var deadline = DateTime.UtcNow + (timeout <= TimeSpan.Zero ? TimeSpan.FromMilliseconds(1) : timeout);
         try
         {
             var buffer = new MemoryStream();
             var one = new byte[1];
             while (true)
             {
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+
+                stream.ReadTimeout = (int)Math.Clamp(remaining.TotalMilliseconds, 1, int.MaxValue);
                 int read;
                 try
                 {
@@ -99,23 +103,28 @@ internal sealed class TcpDataManTransport : IDataManTransport
                 }
                 catch (IOException ex) when (IsTimeout(ex))
                 {
-                    throw new TimeoutException($"DataMan {_endpoint} read timed out waiting for CR.", ex);
+                    break;
                 }
 
                 if (read == 0)
                 {
-                    throw new EndOfStreamException($"DataMan {_endpoint} closed before CR.");
+                    break;
                 }
 
-                if (one[0] == DataManProtocol.CarriageReturn)
+                if (one[0] is DataManProtocol.CarriageReturn or DataManProtocol.LineFeed)
                 {
+                    if (buffer.Length == 0)
+                    {
+                        continue;
+                    }
+
                     break;
                 }
 
                 buffer.WriteByte(one[0]);
             }
 
-            return Encoding.ASCII.GetString(buffer.ToArray());
+            return DataManProtocol.Text.GetString(buffer.ToArray());
         }
         finally
         {

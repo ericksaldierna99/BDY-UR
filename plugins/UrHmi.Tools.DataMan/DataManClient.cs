@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using UrHmi.Domain;
 using UrHmi.Domain.Process;
 
@@ -61,11 +63,11 @@ internal sealed class DataManClient : IDataManClient
             EnsureOpenLocked();
             _transport.DiscardInBuffer();
             _transport.Write(DataManProtocol.Trigger);
-            var raw = _transport.ReadUntilCr(TimeSpan.FromMilliseconds(_configuration.ReadTimeoutMs));
-            var payload = DataManProtocol.Normalize(raw);
+            var payload = ReadSerialLocked();
             if (string.IsNullOrWhiteSpace(payload))
             {
-                throw new InvalidOperationException("DataMan returned an empty read.");
+                throw new InvalidOperationException(
+                    $"DataMan {_configuration.EndpointDisplay} returned an empty read after TRIGGER ON.");
             }
 
             var now = DateTimeOffset.UtcNow;
@@ -76,7 +78,7 @@ internal sealed class DataManClient : IDataManClient
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Publish(DataManReading.Unavailable(ex.Message));
+            PublishReadFailure(ex.Message);
             throw;
         }
         finally
@@ -141,6 +143,62 @@ internal sealed class DataManClient : IDataManClient
         _disposed = true;
         _transport.Dispose();
         _gate.Dispose();
+    }
+
+    private string ReadSerialLocked()
+    {
+        var budget = TimeSpan.FromMilliseconds(Math.Max(1, _configuration.ReadTimeoutMs));
+        var clock = Stopwatch.StartNew();
+        var gathered = new StringBuilder();
+        while (clock.Elapsed < budget)
+        {
+            var remaining = budget - clock.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                break;
+            }
+
+            var chunk = _transport.ReadReply(remaining);
+            if (chunk.Length == 0)
+            {
+                break;
+            }
+
+            if (gathered.Length > 0)
+            {
+                gathered.Append('\n');
+            }
+
+            gathered.Append(chunk);
+            var serial = DataManProtocol.ExtractSerial(gathered.ToString());
+            if (serial.Length > 0)
+            {
+                return serial;
+            }
+        }
+
+        return DataManProtocol.ExtractSerial(gathered.ToString());
+    }
+
+    private void PublishReadFailure(string message)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_transport.IsOpen)
+        {
+            Publish(new DataManReading(
+                new ChannelHealth(
+                    BarcodeSnapshot.ChannelId,
+                    LinkState.Connected,
+                    now,
+                    TimeSpan.Zero,
+                    message),
+                Current.SerialNumber.Freshness == Freshness.Unavailable
+                    ? TimedValue<string>.Unavailable()
+                    : Current.SerialNumber));
+            return;
+        }
+
+        Publish(DataManReading.Unavailable(message));
     }
 
     private void EnsureOpenLocked(bool force = false)
