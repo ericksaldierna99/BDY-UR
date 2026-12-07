@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>UrHmi.Tools.DataMan</RootNamespace>
+    <AssemblyName>UrHmi.Tools.DataMan</AssemblyName>
+    <Description>Cell-specific Cognex DataMan TCP Telnet tool module. Core projects must not reference this assembly.</Description>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\UrHmi.Tools.Abstractions\UrHmi.Tools.Abstractions.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+    <ProjectReference Include="..\..\src\UrHmi.Domain\UrHmi.Domain.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm">
+      <PrivateAssets>all</PrivateAssets>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UrHmi.Tools.DataMan.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="dataman.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+  <Target Name="CopyToAppPlugins" AfterTargets="Build">
+    <PropertyGroup>
+      <_AppPluginsDir>$(MSBuildThisFileDirectory)..\..\src\UrHmi.App\bin\$(Configuration)\$(TargetFramework)\plugins\</_AppPluginsDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(_AppPluginsDir)" />
+    <ItemGroup>
+      <_PluginCopy Include="$(TargetPath)" />
+      <_PluginCopy Include="$(TargetDir)$(TargetName).deps.json" Condition="Exists('$(TargetDir)$(TargetName).deps.json')" />
+      <_PluginCopy Include="$(ProjectDir)dataman.json" />
+      <_PluginRuntime Include="$(TargetDir)*.dll" />
+      <_PluginRuntime Remove="$(TargetDir)UrHmi.*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PluginCopy)" DestinationFolder="$(_AppPluginsDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_PluginRuntime)" DestinationFolder="$(_AppPluginsDir)" SkipUnchangedFiles="true" Condition="'@(_PluginRuntime)' != ''" />
+  </Target>
+</Project>

@@ -65,6 +65,7 @@ public sealed class ToolCatalogTests
 
         Assert.Equal(1, tool.ActivateCalls);
         Assert.Same(NullTighteningTelemetry.Instance, catalog.Tightening);
+        Assert.Same(NullBarcodeTelemetry.Instance, catalog.Barcode);
     }
 
     [Fact]
@@ -80,6 +81,19 @@ public sealed class ToolCatalogTests
     }
 
     [Fact]
+    public void Enabled_barcode_module_is_exposed_without_naming_dataman()
+    {
+        var tool = new FakeBarcode("cell-scanner");
+        var catalog = new ToolCatalog(
+            [tool],
+            new ToolsConfiguration("cell-scanner", ["cell-scanner"]));
+
+        Assert.Same(tool, catalog.Barcode);
+        Assert.Equal(1, tool.ActivateCalls);
+        Assert.Same(NullTighteningTelemetry.Instance, catalog.Tightening);
+    }
+
+    [Fact]
     public void Catalog_does_not_depend_on_a_screwdriver_type()
     {
         var application = typeof(ToolCatalog).Assembly;
@@ -87,6 +101,10 @@ public sealed class ToolCatalogTests
             application.GetReferencedAssemblies(),
             name => name.Name is "UrHmi.Tools.Screwdriver");
         Assert.Null(application.GetType("UrHmi.Tools.Screwdriver.ScrewdriverToolModule"));
+        Assert.DoesNotContain(
+            application.GetReferencedAssemblies(),
+            name => name.Name is "UrHmi.Tools.DataMan");
+        Assert.Null(application.GetType("UrHmi.Tools.DataMan.DataManToolModule"));
     }
 
     private sealed class FakeTool : IToolModule
@@ -125,6 +143,37 @@ public sealed class ToolCatalogTests
         public TighteningSnapshot Current => TighteningSnapshot.Unavailable();
 
         public IObservable<TighteningSnapshot> Snapshots => NullTighteningTelemetry.Instance.Snapshots;
+
+        public object CreateViewModel(IToolHost host) => new object();
+
+        public void Activate() => ActivateCalls++;
+    }
+
+    private sealed class FakeBarcode : IToolModule, IBarcodeTelemetry
+    {
+        public FakeBarcode(string id) => Id = id;
+
+        public string Id { get; }
+
+        public string DisplayName => Id;
+
+        public IReadOnlyList<string> RequiredPlcTags => [];
+
+        public int ActivateCalls { get; private set; }
+
+        public BarcodeSnapshot Current => BarcodeSnapshot.Unavailable();
+
+        public IObservable<BarcodeSnapshot> Snapshots => NullBarcodeTelemetry.Instance.Snapshots;
+
+        public string Host => string.Empty;
+
+        public int Port => 23;
+
+        public string Model => "DM80-D2A48A";
+
+        public void ApplyEndpoint(string host, int port)
+        {
+        }
 
         public object CreateViewModel(IToolHost host) => new object();
 
