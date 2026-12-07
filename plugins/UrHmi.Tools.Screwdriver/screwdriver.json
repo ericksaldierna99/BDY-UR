@@ -1,7 +1,7 @@
 {
   "toolModel": "SDV35",
   "spinBridge": {
-    "ip": "10.42.0.1",
+    "ip": "192.168.37.9",
     "opcUaPort": 4840,
     "httpPort": 80,
     "staleTimeoutMs": 2000

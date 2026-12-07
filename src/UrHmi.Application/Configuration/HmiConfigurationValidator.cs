@@ -57,6 +57,8 @@ public sealed class HmiConfigurationValidator
         {
             errors.Add("tools.selectedId must be included in tools.enabled.");
         }
+
+        ValidateOptionalIp(tools.Host, "tools.host", errors);
     }
 
     private static void ValidateOptionalIp(string ip, string path, List<string> errors)

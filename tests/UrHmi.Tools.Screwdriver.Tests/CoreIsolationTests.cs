@@ -17,17 +17,21 @@ public sealed class CoreIsolationTests
     }
 
     [Fact]
-    public void SpinBridge_ip_lives_in_plugin_config_not_core()
+    public void SpinBridge_opc_stays_in_plugin_and_host_matches_hmi_json()
     {
         var root = FindRepoRoot();
         var pluginJson = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Screwdriver", "screwdriver.json"));
         var hmiJson = File.ReadAllText(Path.Combine(root, "src", "UrHmi.App", "hmi.json"));
         var domainConfig = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Configuration", "HmiConfiguration.cs"));
 
-        Assert.Contains("\"ip\": \"10.42.0.1\"", pluginJson, StringComparison.Ordinal);
+        Assert.Contains("\"ip\": \"192.168.37.9\"", pluginJson, StringComparison.Ordinal);
         Assert.Contains("opcUaPort", pluginJson, StringComparison.Ordinal);
         Assert.Contains("httpPort", pluginJson, StringComparison.Ordinal);
         Assert.Contains("staleTimeoutMs", pluginJson, StringComparison.Ordinal);
+        Assert.Contains("\"host\": \"192.168.37.9\"", hmiJson, StringComparison.Ordinal);
+        Assert.Contains("192.168.37.105", hmiJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("10.42.0.1", pluginJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("10.42.0.1", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("spinBridge", hmiJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("opcUaPort", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("SpinBridge", domainConfig, StringComparison.Ordinal);

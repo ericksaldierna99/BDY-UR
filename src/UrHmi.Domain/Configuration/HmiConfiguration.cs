@@ -9,6 +9,8 @@ public sealed record HmiConfiguration(
 {
     public const string DefaultRobotIp = "192.168.37.105";
 
+    public const string DefaultToolsHost = "192.168.37.9";
+
     public static HmiConfiguration CreateDefault(bool safeMode = false) =>
         new(
             new RobotConfiguration(
@@ -20,7 +22,7 @@ public sealed record HmiConfiguration(
                 Ip: string.Empty,
                 Transport: "simulator",
                 StaleTimeoutMs: 1000),
-            new ToolsConfiguration(SelectedId: null, Enabled: Array.Empty<string>()),
+            new ToolsConfiguration(SelectedId: null, Enabled: Array.Empty<string>(), Host: DefaultToolsHost),
             new UiConfiguration(Theme: "industrial"),
             SafeMode: safeMode);
 }
@@ -39,6 +41,6 @@ public sealed record UrScriptChannelConfiguration(int Port, int FallbackPort);
 
 public sealed record PlcConfiguration(string Ip, string Transport, int StaleTimeoutMs);
 
-public sealed record ToolsConfiguration(string? SelectedId, IReadOnlyList<string> Enabled);
+public sealed record ToolsConfiguration(string? SelectedId, IReadOnlyList<string> Enabled, string Host = "");
 
 public sealed record UiConfiguration(string Theme);

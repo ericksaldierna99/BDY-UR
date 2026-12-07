@@ -24,7 +24,8 @@
     "selectedId": "screwdriver",
     "enabled": [
       "screwdriver"
-    ]
+    ],
+    "host": "192.168.37.9"
   },
   "ui": {
     "theme": "industrial"

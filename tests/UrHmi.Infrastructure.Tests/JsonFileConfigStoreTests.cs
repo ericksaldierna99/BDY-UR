@@ -28,6 +28,7 @@ public sealed class JsonFileConfigStoreTests
             Assert.Equal(30002, loaded.Robot.UrScript.Port);
             Assert.Equal(30001, loaded.Robot.UrScript.FallbackPort);
             Assert.Equal("simulator", loaded.Plc.Transport);
+            Assert.Equal(HmiConfiguration.DefaultToolsHost, loaded.Tools.Host);
             Assert.False(loaded.SafeMode);
 
             var json = await File.ReadAllTextAsync(path);

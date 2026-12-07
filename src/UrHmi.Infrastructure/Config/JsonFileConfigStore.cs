@@ -141,7 +141,10 @@ public sealed class JsonFileConfigStore : IConfigStore
                     new RtdeChannelConfiguration(Robot.Rtde.Port, Robot.Rtde.StaleTimeoutMs, Robot.Rtde.RecipeId),
                     new UrScriptChannelConfiguration(Robot.UrScript.Port, Robot.UrScript.FallbackPort)),
                 new PlcConfiguration(Plc.Ip ?? string.Empty, Plc.Transport, Plc.StaleTimeoutMs),
-                new ToolsConfiguration(Tools.SelectedId, Tools.Enabled ?? Array.Empty<string>()),
+                new ToolsConfiguration(
+                    Tools.SelectedId,
+                    Tools.Enabled ?? Array.Empty<string>(),
+                    Tools.Host ?? string.Empty),
                 new UiConfiguration(Ui.Theme));
 
         public static HmiJsonDocument FromDomain(HmiConfiguration configuration) =>
@@ -176,7 +179,8 @@ public sealed class JsonFileConfigStore : IConfigStore
                 Tools = new ToolsJson
                 {
                     SelectedId = configuration.Tools.SelectedId,
-                    Enabled = configuration.Tools.Enabled.ToArray()
+                    Enabled = configuration.Tools.Enabled.ToArray(),
+                    Host = configuration.Tools.Host
                 },
                 Ui = new UiJson { Theme = configuration.Ui.Theme }
             };
@@ -220,6 +224,7 @@ public sealed class JsonFileConfigStore : IConfigStore
     {
         public string? SelectedId { get; init; }
         public string[]? Enabled { get; init; }
+        public string? Host { get; init; }
     }
 
     private sealed class UiJson

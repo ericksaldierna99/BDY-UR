@@ -96,7 +96,7 @@ public sealed class OpcUaChannel : IOpcUaChannel
         catch (UriFormatException ex)
         {
             throw new InvalidOperationException(
-                $"OPC UA {discoveryUrl} is not a valid URI ({ex.Message}). Use {OpcEndpointUrls.Scheme}://host:port, for example opc.tcp://10.42.0.1:4840.",
+                $"OPC UA {discoveryUrl} is not a valid URI ({ex.Message}). Use {OpcEndpointUrls.Scheme}://host:port, for example opc.tcp://{ScrewdriverConfiguration.DefaultSpinBridgeIp}:4840.",
                 ex);
         }
         finally
