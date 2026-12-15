@@ -137,21 +137,22 @@ public sealed class PluginDirectoryLoader
                 }
             }
 
+            // Prefer deps.json RID assets (runtimes/win/...) over a CopyLocal stub in plugins/.
+            foreach (var resolver in _resolvers)
+            {
+                var resolved = resolver.ResolveAssemblyToPath(assemblyName);
+                if (resolved is not null && File.Exists(resolved))
+                {
+                    return LoadFromAssemblyPath(resolved);
+                }
+            }
+
             if (!string.IsNullOrEmpty(assemblyName.Name))
             {
                 var probe = Path.Combine(_directory, assemblyName.Name + ".dll");
                 if (File.Exists(probe))
                 {
                     return LoadFromAssemblyPath(Path.GetFullPath(probe));
-                }
-            }
-
-            foreach (var resolver in _resolvers)
-            {
-                var resolved = resolver.ResolveAssemblyToPath(assemblyName);
-                if (resolved is not null)
-                {
-                    return LoadFromAssemblyPath(resolved);
                 }
             }
 

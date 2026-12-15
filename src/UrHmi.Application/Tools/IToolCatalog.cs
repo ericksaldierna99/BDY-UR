@@ -14,5 +14,7 @@ public interface IToolCatalog
 
     ITighteningTelemetry Tightening { get; }
 
+    IBarcodeTelemetry Barcode { get; }
+
     IToolModule? FindEnabled(string id);
 }

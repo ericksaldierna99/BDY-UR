@@ -3,11 +3,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Application.Observables;
 using UrHmi.Application.Telemetry;
+using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 using UrHmi.Presentation.Shell;
+using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Presentation.Settings;
 
@@ -15,18 +17,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly IRobotChannelControl _robotControl;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IBarcodeTelemetry _barcode;
     private readonly IDisposable _robotSubscription;
     private int _disposed;
+    private bool _endpointReady;
 
     public SettingsViewModel(
         HmiConfiguration configuration,
         IRobotTelemetry robot,
         IRobotChannelControl robotControl,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IBarcodeTelemetry? barcode = null)
     {
         Configuration = configuration;
         _robotControl = robotControl;
         _dispatcher = dispatcher;
+        _barcode = barcode ?? NullBarcodeTelemetry.Instance;
         SafeModeMessage = configuration.SafeMode
             ? "Started in safe mode: configuration was missing, invalid, or contained sensitive keys."
             : null;
@@ -34,6 +40,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ProbeSummary = configuration.SafeMode || string.IsNullOrWhiteSpace(configuration.Robot.Ip)
             ? "robot.ip is not set; Test connection will not open sockets."
             : "Use Test connection to sample Dashboard Server and RTDE, or Reconnect to restart both channels.";
+        DataManModelText = _barcode.Model;
+        DataManHostText = _barcode.Host;
+        DataManTcpPortText = _barcode.Port.ToString(CultureInfo.InvariantCulture);
+        _endpointReady = true;
         _robotSubscription = robot.Snapshots.Subscribe(new DelegateObserver<RobotSnapshot>(snapshot =>
             OnUi(() => ApplySnapshot(snapshot))));
     }
@@ -57,6 +67,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         : Configuration.Plc.Ip;
 
     public string PlcTransport => Configuration.Plc.Transport;
+
+    public string DataManModelText { get; }
 
     public string TorqueMinText => FormatLimit(Limits.TorqueNmMin, "0.00");
 
@@ -101,6 +113,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _probeSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _dataManHostText = string.Empty;
+
+    [ObservableProperty]
+    private string _dataManTcpPortText = "23";
+
+    [ObservableProperty]
+    private string? _dataManEndpointError;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
@@ -180,6 +201,39 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ? "—"
             : $"ok: {string.Join(", ", probe.RtdeNegotiatedKeys)}; unavailable: {string.Join(", ", probe.RtdeRejectedKeys)}";
         ProbeSummary = probe.Summary;
+    }
+
+    partial void OnDataManHostTextChanged(string value) => TryApplyEndpoint();
+
+    partial void OnDataManTcpPortTextChanged(string value) => TryApplyEndpoint();
+
+    private void TryApplyEndpoint()
+    {
+        if (!_endpointReady)
+        {
+            return;
+        }
+
+        if (!int.TryParse(DataManTcpPortText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port)
+            || port is < 1 or > 65535)
+        {
+            port = 23;
+            if (!string.Equals(DataManTcpPortText, "23", StringComparison.Ordinal))
+            {
+                DataManTcpPortText = "23";
+                return;
+            }
+        }
+
+        try
+        {
+            _barcode.ApplyEndpoint(DataManHostText, port);
+            DataManEndpointError = null;
+        }
+        catch (Exception ex)
+        {
+            DataManEndpointError = ex.Message;
+        }
     }
 
     private static string FormatLimit(double value, string format) =>

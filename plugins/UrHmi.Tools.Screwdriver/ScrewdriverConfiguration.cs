@@ -10,7 +10,7 @@ public sealed record ScrewdriverConfiguration(
     int HttpPort = 80)
 {
     public const string DefaultToolModel = "SDV35";
-    public const string DefaultSpinBridgeIp = "10.42.0.1";
+    public const string DefaultSpinBridgeIp = "192.168.37.9";
     public const int DefaultOpcUaPort = 4840;
     public const int DefaultHttpPort = 80;
     public const int DefaultStaleTimeoutMs = 2000;

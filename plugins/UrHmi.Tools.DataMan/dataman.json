@@ -1,0 +1,9 @@
+{
+  "toolModel": "DM80-D2A48A",
+  "tcp": {
+    "host": "192.168.111.6",
+    "port": 23,
+    "readTimeoutMs": 2000,
+    "connectTimeoutMs": 2000
+  }
+}

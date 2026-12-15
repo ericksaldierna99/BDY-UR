@@ -41,7 +41,8 @@
   "tools": {
     "selectedId": "screwdriver",
     "enabled": [
-      "screwdriver"
+      "screwdriver",
+      "dataman"
     ]
   },
   "ui": {

@@ -53,7 +53,7 @@ internal static class OpcEndpointUrls
             || string.IsNullOrWhiteSpace(uri.Host))
         {
             throw new UriFormatException(
-                $"Invalid OPC UA endpoint '{endpointUrl}'. Use {Scheme}://10.42.0.1:{DefaultPort}.");
+                $"Invalid OPC UA endpoint '{endpointUrl}'. Use {Scheme}://192.168.37.9:{DefaultPort}.");
         }
 
         var port = uri.Port > 0 ? uri.Port : DefaultPort;

@@ -27,6 +27,8 @@ public sealed class ToolCatalog : IToolCatalog
 
         Tightening = Enabled.OfType<ITighteningTelemetry>().FirstOrDefault()
             ?? NullTighteningTelemetry.Instance;
+        Barcode = Enabled.OfType<IBarcodeTelemetry>().FirstOrDefault()
+            ?? NullBarcodeTelemetry.Instance;
     }
 
     public IReadOnlyList<IToolModule> Discovered { get; }
@@ -38,6 +40,8 @@ public sealed class ToolCatalog : IToolCatalog
     public IReadOnlyList<IToolViewFactory> Views { get; }
 
     public ITighteningTelemetry Tightening { get; }
+
+    public IBarcodeTelemetry Barcode { get; }
 
     public IToolModule? FindEnabled(string? id)
     {

@@ -70,7 +70,7 @@ public sealed class SpinDashboardPathDiscoveryTests
 
         var files = SpinDashboardPathDiscovery.ManifestScripts(document.RootElement);
         Assert.Equal("assets/index-xyz.js", Assert.Single(files));
-        Assert.Equal("/assets/index-xyz.js", SpinDashboardPathDiscovery.ResolveAgainst("http://10.42.0.1", files[0]));
+        Assert.Equal("/assets/index-xyz.js", SpinDashboardPathDiscovery.ResolveAgainst("http://192.168.37.9", files[0]));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class SpinDashboardPathDiscoveryTests
     {
         Assert.Equal(
             "/assets/index-results.js",
-            SpinDashboardPathDiscovery.ResolveAgainst("http://10.42.0.1:80", "/assets/index-results.js"));
+            SpinDashboardPathDiscovery.ResolveAgainst("http://192.168.37.9:80", "/assets/index-results.js"));
     }
 
     [Fact]

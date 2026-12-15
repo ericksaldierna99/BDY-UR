@@ -11,6 +11,8 @@
   <Folder Name="/plugins/">
     <Project Path="plugins/UrHmi.Tools.Screwdriver/UrHmi.Tools.Screwdriver.csproj" />
     <Project Path="plugins/UrHmi.Tools.Screwdriver.Ui/UrHmi.Tools.Screwdriver.Ui.csproj" />
+    <Project Path="plugins/UrHmi.Tools.DataMan/UrHmi.Tools.DataMan.csproj" />
+    <Project Path="plugins/UrHmi.Tools.DataMan.Ui/UrHmi.Tools.DataMan.Ui.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UrHmi.Application.Tests/UrHmi.Application.Tests.csproj" />
@@ -18,5 +20,6 @@
     <Project Path="tests/UrHmi.Infrastructure.Tests/UrHmi.Infrastructure.Tests.csproj" />
     <Project Path="tests/UrHmi.Presentation.Tests/UrHmi.Presentation.Tests.csproj" />
     <Project Path="tests/UrHmi.Tools.Screwdriver.Tests/UrHmi.Tools.Screwdriver.Tests.csproj" />
+    <Project Path="tests/UrHmi.Tools.DataMan.Tests/UrHmi.Tools.DataMan.Tests.csproj" />
   </Folder>
 </Solution>
