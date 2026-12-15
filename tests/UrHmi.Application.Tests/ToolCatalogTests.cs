@@ -175,6 +175,8 @@ public sealed class ToolCatalogTests
         {
         }
 
+        public Task TriggerAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public object CreateViewModel(IToolHost host) => new object();
 
         public void Activate() => ActivateCalls++;

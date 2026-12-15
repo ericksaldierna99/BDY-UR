@@ -38,6 +38,11 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("TcpClient", dashboard, StringComparison.Ordinal);
         Assert.DoesNotContain("System.IO.Ports", csproj, StringComparison.Ordinal);
         Assert.DoesNotContain("NativeTrigger", dashboard, StringComparison.Ordinal);
+        var boltScan = File.ReadAllText(
+            Path.Combine(root, "src", "UrHmi.Application", "Process", "ProcessBoltBarcodeScanService.cs"));
+        Assert.DoesNotContain("TRIGGER ON", boltScan, StringComparison.Ordinal);
+        Assert.DoesNotContain("TcpClient", boltScan, StringComparison.Ordinal);
+        Assert.Contains("process.bolt", boltScan, StringComparison.Ordinal);
     }
 
     [Fact]

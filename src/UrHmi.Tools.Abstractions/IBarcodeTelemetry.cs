@@ -20,4 +20,10 @@ public interface IBarcodeTelemetry
 
     /// <summary>Persist host/port in plugin config. TCP framing stays in the plugin.</summary>
     void ApplyEndpoint(string host, int port);
+
+    /// <summary>
+    /// Acquire a code. Framing stays in the plugin; core only requests a scan
+    /// (manual Tools Trigger or a <c>process.bolt</c> 0→1 edge).
+    /// </summary>
+    Task TriggerAsync(CancellationToken cancellationToken = default);
 }

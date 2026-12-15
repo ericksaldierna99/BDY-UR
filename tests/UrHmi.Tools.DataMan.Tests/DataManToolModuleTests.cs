@@ -55,6 +55,19 @@ public sealed class DataManToolModuleTests
         Assert.Equal(23, barcode.Port);
         Assert.Null(module.GetType().Assembly.GetType("UrHmi.Presentation.Dashboard.DashboardViewModel"));
     }
+
+    [Fact]
+    public async Task TriggerAsync_forwards_to_the_plugin_client()
+    {
+        var feed = new SnapshotFeed<DataManReading>(DataManReading.Unavailable());
+        var client = new FeedDataManClient(feed);
+        var module = new DataManToolModule(_ => client);
+        var barcode = Assert.IsAssignableFrom<IBarcodeTelemetry>(module);
+
+        await barcode.TriggerAsync();
+
+        Assert.Equal(1, client.TriggerCalls);
+    }
 }
 
 internal sealed class FakeHost : IToolHost, IAlarmSink
@@ -92,8 +105,11 @@ internal sealed class FeedDataManClient : IDataManClient
     {
     }
 
+    public int TriggerCalls { get; private set; }
+
     public Task<string> TriggerAsync(CancellationToken cancellationToken = default)
     {
+        TriggerCalls++;
         var value = _feed.Current.SerialNumber.Value ?? "TRIGGERED";
         return Task.FromResult(value);
     }

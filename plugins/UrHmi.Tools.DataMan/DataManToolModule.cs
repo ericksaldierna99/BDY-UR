@@ -76,6 +76,12 @@ public sealed class DataManToolModule : IToolModule, IBarcodeTelemetry
 
     public void Activate() => EnsureClient();
 
+    public Task TriggerAsync(CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client.TriggerAsync(cancellationToken);
+    }
+
     public void ApplyEndpoint(string host, int port)
     {
         if (!DataManConfiguration.IsValidHost(host))

@@ -21,6 +21,8 @@ public sealed class NullBarcodeTelemetry : IBarcodeTelemetry
     {
     }
 
+    public Task TriggerAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     private sealed class Never : IObservable<BarcodeSnapshot>
     {
         public static readonly Never Instance = new();

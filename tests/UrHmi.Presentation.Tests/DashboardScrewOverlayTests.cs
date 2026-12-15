@@ -205,6 +205,8 @@ public sealed class DashboardScrewOverlayTests
         {
         }
 
+        public Task TriggerAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public void Publish(BarcodeSnapshot snapshot)
         {
             Current = snapshot;
