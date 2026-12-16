@@ -1,6 +1,11 @@
 namespace UrHmi.Tools.Jems;
 
-public sealed record JemsConfiguration(string User, string Password, string SignInUrl, string GetWipUrl)
+public sealed record JemsConfiguration(
+    string User,
+    string Password,
+    string SignInUrl,
+    string GetWipUrl,
+    string RouteStep)
 {
     public const string FileName = "jems.json";
 
@@ -10,13 +15,20 @@ public sealed record JemsConfiguration(string User, string Password, string Sign
     public const string DefaultGetWipUrl =
         "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=";
 
+    public const string DefaultRouteStep = "SCREW ASSY 10";
+
     public JemsConfiguration(string user, string password, string signInUrl)
-        : this(user, password, signInUrl, DefaultGetWipUrl)
+        : this(user, password, signInUrl, DefaultGetWipUrl, DefaultRouteStep)
+    {
+    }
+
+    public JemsConfiguration(string user, string password, string signInUrl, string getWipUrl)
+        : this(user, password, signInUrl, getWipUrl, DefaultRouteStep)
     {
     }
 
     public static JemsConfiguration CreateDefault() =>
-        new(string.Empty, string.Empty, DefaultSignInUrl, DefaultGetWipUrl);
+        new(string.Empty, string.Empty, DefaultSignInUrl, DefaultGetWipUrl, DefaultRouteStep);
 
     public static bool IsValidSignInUrl(string? url) => IsValidHttpUrl(url);
 

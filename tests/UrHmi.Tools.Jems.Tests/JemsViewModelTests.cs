@@ -190,7 +190,7 @@ public sealed class JemsViewModelTests
             sut.TestSn = "SN-99";
             await sut.GetInfoCommand.ExecuteAsync(null);
 
-            Assert.Equal("""{"wip":true}""", sut.GetInfoAnswer);
+            Assert.Equal(JemsViewModel.PrettyPrintGetInfoBody("""{"wip":true}"""), sut.GetInfoAnswer);
             Assert.Equal(1, auth.GetWipCalls);
             Assert.Equal("https://jems.example.test/wip?SiteName=X&SerialNumber=", auth.LastGetWipUrl);
             Assert.Equal("SN-99", auth.LastSerialNumber);
@@ -316,7 +316,7 @@ public sealed class JemsViewModelTests
             Assert.Equal("S40726-07A02121C-AA", auth.LastSerialNumber);
             Assert.Equal("S40726-07A02121C-AA", sut.TestSn);
             Assert.Equal(JemsConfiguration.DefaultGetWipUrl, auth.LastGetWipUrl);
-            Assert.Equal("""{"wip":true}""", sut.GetInfoAnswer);
+            Assert.Equal(JemsViewModel.PrettyPrintGetInfoBody("""{"wip":true}"""), sut.GetInfoAnswer);
         }
         finally
         {
@@ -372,6 +372,149 @@ public sealed class JemsViewModelTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public void PrettyPrintGetInfoBody_indents_json_and_keeps_raw()
+    {
+        var pretty = JemsViewModel.PrettyPrintGetInfoBody("""{"wip":true}""");
+        Assert.Contains("\n", pretty, StringComparison.Ordinal);
+        Assert.Contains("wip", pretty, StringComparison.Ordinal);
+        Assert.Equal("not-json", JemsViewModel.PrettyPrintGetInfoBody("not-json"));
+    }
+
+    [Fact]
+    public void ClassifyGetInfoPopup_ready_not_ready_and_failed()
+    {
+        const string route = "SCREW ASSY 10";
+        const string nested = """{"unit":{"InQueueRouteStepName":" SCREW ASSY 10 "}}""";
+        Assert.Equal(
+            JemsViewModel.ReadyPopup,
+            JemsViewModel.ClassifyGetInfoPopup(true, "SN", """{"InQueueRouteStepName":"SCREW ASSY 10"}""", route));
+        Assert.Equal(JemsViewModel.ReadyPopup, JemsViewModel.ClassifyGetInfoPopup(true, "SN", nested, route));
+        Assert.Equal(
+            JemsViewModel.NotReadyPopup,
+            JemsViewModel.ClassifyGetInfoPopup(true, "SN", """{"InQueueRouteStepName":"OTHER"}""", route));
+        Assert.Equal(
+            JemsViewModel.FailedPopup,
+            JemsViewModel.ClassifyGetInfoPopup(false, "SN", """{"InQueueRouteStepName":"SCREW ASSY 10"}""", route));
+        Assert.Equal(
+            JemsViewModel.FailedPopup,
+            JemsViewModel.ClassifyGetInfoPopup(true, "", """{"InQueueRouteStepName":"SCREW ASSY 10"}""", route));
+        Assert.Equal(JemsViewModel.FailedPopup, JemsViewModel.ClassifyGetInfoPopup(true, "SN", "", route));
+        Assert.Equal(JemsViewModel.FailedPopup, JemsViewModel.ClassifyGetInfoPopup(true, "SN", "not-json", route));
+        Assert.Equal(JemsViewModel.FailedPopup, JemsViewModel.ClassifyGetInfoPopup(true, "SN", """{"wip":true}""", route));
+        Assert.Equal("Unit ready to be processed in this station", JemsViewModel.ReadyPopup);
+        Assert.Equal("Unit not ready for this station", JemsViewModel.NotReadyPopup);
+        Assert.Equal("Failed at getting Information", JemsViewModel.FailedPopup);
+    }
+
+    [Fact]
+    public async Task GetInfo_popup_ready_when_inqueue_matches_routestep()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var prompt = new RecordingPrompt();
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, """{"unit":{"InQueueRouteStepName":"SCREW ASSY 10"}}"""));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory,
+                prompt);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            await sut.RunGetInfoAsync("SN");
+
+            Assert.Equal(JemsViewModel.ReadyPopup, Assert.Single(prompt.Messages));
+            Assert.Contains("InQueueRouteStepName", sut.GetInfoAnswer, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_popup_not_ready_when_inqueue_differs_from_json_routestep()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var prompt = new RecordingPrompt();
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"OTHER STATION"}"""));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory,
+                prompt);
+
+            JemsConfigStore.Save(
+                JemsConfiguration.CreateDefault() with { RouteStep = "SCREW ASSY 10" },
+                JemsConfigStore.ResolvePath(directory));
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            await sut.RunGetInfoAsync("SN");
+
+            Assert.Equal(JemsViewModel.NotReadyPopup, Assert.Single(prompt.Messages));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_popup_failed_on_http_error_empty_or_missing_field()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var prompt = new RecordingPrompt();
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(500, string.Empty));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory,
+                prompt);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            await sut.RunGetInfoAsync("SN");
+
+            Assert.Equal(JemsViewModel.FailedPopup, Assert.Single(prompt.Messages));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+}
+
+internal sealed class RecordingPrompt : IJemsPrompt
+{
+    public List<string> Messages { get; } = [];
+
+    public void Show(string message) => Messages.Add(message);
 }
 
 internal sealed class RecordingAuthClient : IJemsAuthClient

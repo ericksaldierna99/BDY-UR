@@ -39,6 +39,10 @@ public sealed class CoreIsolationTests
         Assert.Equal(
             JemsConfiguration.DefaultGetWipUrl,
             document.RootElement.GetProperty("getWipUrl").GetString());
+        Assert.Equal(
+            JemsConfiguration.DefaultRouteStep,
+            document.RootElement.GetProperty("RouteStep").GetString());
+        Assert.Equal("SCREW ASSY 10", document.RootElement.GetProperty("RouteStep").GetString());
         Assert.False(document.RootElement.TryGetProperty("token", out _));
         Assert.False(document.RootElement.TryGetProperty("testSn", out _));
         Assert.False(document.RootElement.TryGetProperty("UserToken", out _));
@@ -80,6 +84,9 @@ public sealed class CoreIsolationTests
         Assert.Contains("CommandParameter=\"{Binding Text, ElementName=TestSnBox}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"TestSnBox\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("RouteStep", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("InQueueRouteStepName", xaml, StringComparison.Ordinal);
+        Assert.Contains("MessageBox.Show(message)", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "MessageBoxJemsPrompt.cs")), StringComparison.Ordinal);
         Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
         Assert.Contains("UseCookies = false", client, StringComparison.Ordinal);
         Assert.DoesNotContain("UseCookies = true", client, StringComparison.Ordinal);

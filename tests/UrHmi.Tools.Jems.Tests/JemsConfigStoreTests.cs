@@ -15,6 +15,8 @@ public sealed class JemsConfigStoreTests
         Assert.Equal(string.Empty, configuration.Password);
         Assert.Equal(JemsConfiguration.DefaultSignInUrl, configuration.SignInUrl);
         Assert.Equal(JemsConfiguration.DefaultGetWipUrl, configuration.GetWipUrl);
+        Assert.Equal(JemsConfiguration.DefaultRouteStep, configuration.RouteStep);
+        Assert.Equal("SCREW ASSY 10", configuration.RouteStep);
         Assert.Contains("GetWipInformationBySerialNumber", configuration.GetWipUrl, StringComparison.Ordinal);
         Assert.Contains("SiteName=St.%20Petersburg", configuration.GetWipUrl, StringComparison.Ordinal);
         Assert.Empty(configuration.Validate());
@@ -36,10 +38,13 @@ public sealed class JemsConfigStoreTests
             Assert.Equal(string.Empty, loaded.Password);
             Assert.Equal(JemsConfiguration.DefaultSignInUrl, loaded.SignInUrl);
             Assert.Equal(JemsConfiguration.DefaultGetWipUrl, loaded.GetWipUrl);
+            Assert.Equal(JemsConfiguration.DefaultRouteStep, loaded.RouteStep);
             Assert.Contains("\"user\"", json, StringComparison.Ordinal);
             Assert.Contains("\"password\"", json, StringComparison.Ordinal);
             Assert.Contains("\"signInUrl\"", json, StringComparison.Ordinal);
             Assert.Contains("\"getWipUrl\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"RouteStep\"", json, StringComparison.Ordinal);
+            Assert.Contains("SCREW ASSY 10", json, StringComparison.Ordinal);
             Assert.Contains(JemsConfiguration.DefaultSignInUrl, json, StringComparison.Ordinal);
             Assert.DoesNotContain("testSn", json, StringComparison.OrdinalIgnoreCase);
             using var document = JsonDocument.Parse(json);
@@ -100,6 +105,30 @@ public sealed class JemsConfigStoreTests
 
             Assert.Equal("https://jems.example.test/wip?SiteName=X&SerialNumber=", loaded.GetWipUrl);
             Assert.DoesNotContain("testSn", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Loads_routestep_from_json()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, JemsConfiguration.FileName);
+            File.WriteAllText(
+                path,
+                """{"user":"","password":"","signInUrl":"https://jems.example.test/signin","getWipUrl":"https://jems.example.test/wip?SerialNumber=","RouteStep":"CELL STEP"}""");
+
+            var loaded = JemsConfigStore.LoadOrCreate(directory);
+
+            Assert.Equal("CELL STEP", loaded.RouteStep);
+            Assert.Equal(string.Empty, loaded.User);
+            Assert.Equal(string.Empty, loaded.Password);
         }
         finally
         {

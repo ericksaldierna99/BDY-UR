@@ -13,6 +13,11 @@ public sealed class JemsViewFactory : IToolViewFactory
     public object CreateView(object viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
+        if (viewModel is IJemsGetInfo getInfo)
+        {
+            getInfo.UsePrompt(new MessageBoxJemsPrompt());
+        }
+
         var view = new JemsPluginView();
         view.Attach(viewModel);
         return view;

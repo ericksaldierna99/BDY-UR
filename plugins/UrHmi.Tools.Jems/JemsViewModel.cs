@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Tools.Abstractions;
@@ -8,19 +9,30 @@ namespace UrHmi.Tools.Jems;
 public interface IJemsGetInfo
 {
     Task RunGetInfoAsync(string? serialNumber = null);
+    void UsePrompt(IJemsPrompt prompt);
 }
 
 public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDisposable
 {
     public const string MissingUserTokenMessage = "Sign in first. UserToken is empty.";
+    public const string ReadyPopup = "Unit ready to be processed in this station";
+    public const string NotReadyPopup = "Unit not ready for this station";
+    public const string FailedPopup = "Failed at getting Information";
+
+    private static readonly JsonSerializerOptions PrettyJson = new()
+    {
+        WriteIndented = true
+    };
 
     private readonly IJemsAuthClient _auth;
+    private IJemsPrompt _prompt;
     private readonly string? _configDirectory;
     private readonly string _configPath;
     private readonly SynchronizationContext? _ui;
     private int _disposed;
     private string _signInUrl;
     private string _getWipUrl;
+    private string _routeStep;
 
     /// <summary>Sign In response body, held in memory only. Never written to jems.json.</summary>
     private string _userToken = string.Empty;
@@ -29,7 +41,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         IToolHost host,
         JemsConfiguration? configuration = null,
         IJemsAuthClient? authClient = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        IJemsPrompt? prompt = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         _ui = SynchronizationContext.Current;
@@ -37,10 +50,14 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         _configDirectory = configDirectory;
         _configPath = JemsConfigStore.ResolvePath(configDirectory);
         _auth = authClient ?? NullJemsAuthClient.Instance;
+        _prompt = prompt ?? NullJemsPrompt.Instance;
         _user = loaded.User;
         _password = loaded.Password;
         _signInUrl = loaded.SignInUrl;
         _getWipUrl = loaded.GetWipUrl;
+        _routeStep = string.IsNullOrWhiteSpace(loaded.RouteStep)
+            ? JemsConfiguration.DefaultRouteStep
+            : loaded.RouteStep;
         GetInfoCommand = new AsyncRelayCommand<string?>(serial =>
         {
             if (serial is not null)
@@ -82,7 +99,12 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
 
     internal string GetWipUrl => _getWipUrl;
 
+    internal string RouteStep => _routeStep;
+
     internal string UserToken => _userToken;
+
+    public void UsePrompt(IJemsPrompt prompt) =>
+        _prompt = prompt ?? NullJemsPrompt.Instance;
 
     public void Dispose()
     {
@@ -143,6 +165,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
             if (string.IsNullOrEmpty(_userToken))
             {
                 SetGetInfoAnswer(MissingUserTokenMessage);
+                ShowPopup(FailedPopup);
                 return;
             }
 
@@ -154,23 +177,134 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
             if (!result.Succeeded)
             {
                 SetGetInfoAnswer(
-                    (string.IsNullOrWhiteSpace(body) ? $"HTTP {result.StatusCode}: empty response." : body)
+                    (string.IsNullOrWhiteSpace(body)
+                        ? $"HTTP {result.StatusCode}: empty response."
+                        : PrettyPrintGetInfoBody(body))
                     + Environment.NewLine
                     + url);
+                ShowPopup(FailedPopup);
                 return;
             }
 
-            SetGetInfoAnswer(string.IsNullOrWhiteSpace(body)
-                ? $"HTTP {result.StatusCode}: empty response." + Environment.NewLine + url
-                : body);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                SetGetInfoAnswer($"HTTP {result.StatusCode}: empty response." + Environment.NewLine + url);
+                ShowPopup(FailedPopup);
+                return;
+            }
+
+            SetGetInfoAnswer(PrettyPrintGetInfoBody(body));
+            ShowPopup(ClassifyGetInfoPopup(true, sn, body, _routeStep));
         }
         catch (Exception ex)
         {
             SetGetInfoAnswer(FormatGetInfoError(ex, url));
+            ShowPopup(FailedPopup);
         }
     }
 
     private bool CanLogIn() => !IsBusy;
+
+    internal static string PrettyPrintGetInfoBody(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return body;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return JsonSerializer.Serialize(document.RootElement, PrettyJson);
+        }
+        catch (JsonException)
+        {
+            return body;
+        }
+    }
+
+    /// <summary>
+    /// Ready / not-ready only after HTTP success with InQueueRouteStepName present.
+    /// Everything else uses FailedPopup.
+    /// </summary>
+    internal static string ClassifyGetInfoPopup(
+        bool httpSucceeded,
+        string? serialNumber,
+        string? body,
+        string routeStep)
+    {
+        if (!httpSucceeded
+            || string.IsNullOrWhiteSpace(serialNumber)
+            || string.IsNullOrWhiteSpace(body)
+            || !TryFindInQueueRouteStepName(body, out var name)
+            || string.IsNullOrWhiteSpace(name))
+        {
+            return FailedPopup;
+        }
+
+        if (string.Equals(name.Trim(), (routeStep ?? string.Empty).Trim(), StringComparison.Ordinal))
+        {
+            return ReadyPopup;
+        }
+
+        return NotReadyPopup;
+    }
+
+    internal static bool TryFindInQueueRouteStepName(string json, out string value)
+    {
+        value = string.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return TryFindProperty(document.RootElement, "InQueueRouteStepName", out value);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryFindProperty(JsonElement element, string name, out string value)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (string.Equals(property.Name, name, StringComparison.Ordinal)
+                        && property.Value.ValueKind == JsonValueKind.String)
+                    {
+                        value = property.Value.GetString() ?? string.Empty;
+                        return true;
+                    }
+                }
+
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (TryFindProperty(property.Value, name, out value))
+                    {
+                        return true;
+                    }
+                }
+
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    if (TryFindProperty(item, name, out value))
+                    {
+                        return true;
+                    }
+                }
+
+                break;
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
+    private void ShowPopup(string message) => Post(() => _prompt.Show(message));
 
     /// <summary>Never put the UserToken value in the Get-info box.</summary>
     internal static string FormatGetInfoError(Exception ex, string url)
@@ -226,6 +360,10 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         {
             _getWipUrl = latest.GetWipUrl;
         }
+
+        _routeStep = string.IsNullOrWhiteSpace(latest.RouteStep)
+            ? JemsConfiguration.DefaultRouteStep
+            : latest.RouteStep;
     }
 
     private void Post(Action action)
