@@ -10,7 +10,7 @@ public interface IJemsAuthClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// GET GetWipInformationBySerialNumber with Cookie UserToken=&lt;raw Sign In body&gt;, unquoted.
+    /// GET GetWipInformationBySerialNumber with Cookie UserToken=&lt;parsed Sign In field&gt;, unquoted.
     /// Path /, domain = JEMS host. No HTTP Basic Auth.
     /// </summary>
     Task<JemsHttpResult> GetWipInformationAsync(

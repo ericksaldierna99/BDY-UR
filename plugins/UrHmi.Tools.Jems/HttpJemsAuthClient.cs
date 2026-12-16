@@ -1,13 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 
 namespace UrHmi.Tools.Jems;
 
 /// <summary>
 /// Sign In: GET + HTTP Basic Auth, no UserToken cookie.
-/// Other JEMS APIs: GET with Cookie UserToken=&lt;Sign In body&gt;. UseCookies is false so
-/// HttpClient does not strip that header. CookieContainer.Add is not used: commas/semicolons throw.
+/// Other JEMS APIs: GET with Cookie UserToken=&lt;parsed field from Sign In body&gt;.
+/// UseCookies is false so HttpClient does not strip that header. CookieContainer.Add is not used.
 /// TLS uses the default validator. Tests inject <see cref="HttpMessageHandler"/>; production does not skip certificates.
 /// </summary>
 public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
@@ -80,7 +81,8 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
         string userToken,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(userToken))
+        var cookieValue = ParseUserTokenValue(userToken);
+        if (string.IsNullOrEmpty(cookieValue))
         {
             throw new InvalidOperationException(JemsViewModel.MissingUserTokenMessage);
         }
@@ -128,21 +130,21 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
 
     /// <summary>
     /// Cookie name is exactly UserToken, path /, domain is the JEMS request host
-    /// (stp012-stg.jemsms.corp.jabil.org for the cell getWipUrl). Value is the raw Sign In body.
-    /// Do not CookieContainer.Add this cookie: commas and semicolons throw CookieException.
+    /// (stp012-stg.jemsms.corp.jabil.org for the cell getWipUrl). Value is the UserToken field
+    /// from the Sign In body, not the whole form string. Do not CookieContainer.Add this cookie.
     /// </summary>
     internal static Cookie CreateUserTokenCookie(Uri requestUri, string signInBody)
     {
         ArgumentNullException.ThrowIfNull(requestUri);
         return new Cookie(
             UserTokenCookieName,
-            ToCookieValue(signInBody),
+            ParseUserTokenValue(signInBody),
             UserTokenCookiePath,
             requestUri.Host);
     }
 
     /// <summary>
-    /// Strip CR/LF. Do not EscapeDataString — JEMS expects the Sign In body as-is. Do not log the input.
+    /// Strip CR/LF. Do not EscapeDataString. Do not log the input.
     /// </summary>
     internal static string ToCookieValue(string signInBody)
     {
@@ -152,10 +154,151 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
     }
 
     /// <summary>
-    /// Cookie request header: UserToken=&lt;raw Sign In body&gt;, unquoted. Do not percent-encode.
+    /// Cookie request header: UserToken=&lt;parsed value&gt;, unquoted. Do not wrap UserToken= in the value.
     /// </summary>
     internal static string FormatUserTokenCookie(string signInBody) =>
-        UserTokenCookieName + "=" + ToCookieValue(signInBody);
+        UserTokenCookieName + "=" + ParseUserTokenValue(signInBody);
+
+    /// <summary>
+    /// Sign In Answer may be a form/Set-Cookie/JSON envelope <c>UserToken=...</c>.
+    /// The cookie value is that field only (Postman Name=UserToken, Value starts at the token).
+    /// </summary>
+    internal static string ParseUserTokenValue(string signInBody)
+    {
+        ArgumentNullException.ThrowIfNull(signInBody);
+        var text = ToCookieValue(signInBody).Trim();
+        if (text.Length == 0)
+        {
+            return text;
+        }
+
+        if (TryReadJsonUserToken(text, out var fromJson))
+        {
+            return StripEnvelopePrefix(fromJson);
+        }
+
+        var field = ExtractUserTokenField(text);
+        return StripCookieAttributes(StripEnvelopePrefix(StripSurroundingQuotes(field)));
+    }
+
+    private static bool TryReadJsonUserToken(string text, out string value)
+    {
+        value = string.Empty;
+        if (text.Length == 0 || text[0] != '{')
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            foreach (var name in new[] { UserTokenCookieName, "userToken", "usertoken" })
+            {
+                if (document.RootElement.TryGetProperty(name, out var property)
+                    && property.ValueKind == JsonValueKind.String)
+                {
+                    var raw = property.GetString() ?? string.Empty;
+                    if (raw.Length > 0)
+                    {
+                        value = raw;
+                        return true;
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    private static string ExtractUserTokenField(string text)
+    {
+        var marker = UserTokenCookieName + "=";
+        var index = text.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return text;
+        }
+
+        var rest = text[(index + marker.Length)..];
+        var nextField = IndexOfNextFormField(rest);
+        return nextField >= 0 ? rest[..nextField] : rest;
+    }
+
+    private static int IndexOfNextFormField(string rest)
+    {
+        for (var i = 0; i < rest.Length; i++)
+        {
+            if (rest[i] != '&')
+            {
+                continue;
+            }
+
+            var equals = rest.IndexOf('=', i + 1);
+            if (equals <= i + 1)
+            {
+                continue;
+            }
+
+            var key = rest[(i + 1)..equals];
+            if (key.Length > 0 && key.All(char.IsLetterOrDigit))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static string StripCookieAttributes(string value)
+    {
+        ReadOnlySpan<string> attributes =
+        [
+            "; Path=",
+            "; Domain=",
+            "; Expires=",
+            "; Max-Age=",
+            "; SameSite=",
+            "; Secure",
+            "; HttpOnly",
+            "; Partitioned",
+        ];
+        var cut = value.Length;
+        foreach (var attribute in attributes)
+        {
+            var index = value.IndexOf(attribute, StringComparison.OrdinalIgnoreCase);
+            if (index >= 0 && index < cut)
+            {
+                cut = index;
+            }
+        }
+
+        return value[..cut].Trim();
+    }
+
+    private static string StripEnvelopePrefix(string value)
+    {
+        var marker = UserTokenCookieName + "=";
+        while (value.StartsWith(marker, StringComparison.OrdinalIgnoreCase))
+        {
+            value = value[marker.Length..];
+        }
+
+        return value;
+    }
+
+    private static string StripSurroundingQuotes(string value)
+    {
+        if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
+        {
+            return value[1..^1];
+        }
+
+        return value;
+    }
 
     private static Uri CookieUri(Uri requestUri) =>
         new(requestUri.GetLeftPart(UriPartial.Authority) + "/");

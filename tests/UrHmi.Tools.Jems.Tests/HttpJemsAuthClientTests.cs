@@ -242,6 +242,55 @@ public sealed class HttpJemsAuthClientTests
     }
 
     [Fact]
+    public void ParseUserTokenValue_reads_form_set_cookie_and_json_without_wrapping_the_name()
+    {
+        const string raw = "abc,def;ghi=jkl%3D";
+        Assert.Equal(raw, HttpJemsAuthClient.ParseUserTokenValue("UserToken=" + raw));
+        Assert.Equal(raw, HttpJemsAuthClient.ParseUserTokenValue("UserToken=" + raw + "&Site=X"));
+        Assert.Equal(
+            "abc,def",
+            HttpJemsAuthClient.ParseUserTokenValue(
+                "UserToken=abc,def; Path=/; Domain=stp012-stg.jemsms.corp.jabil.org"));
+        Assert.Equal(raw, HttpJemsAuthClient.ParseUserTokenValue("""{"UserToken":"abc,def;ghi=jkl%3D"}"""));
+        Assert.Equal(raw, HttpJemsAuthClient.ParseUserTokenValue("UserToken=" + "UserToken=" + raw));
+        Assert.Equal("UserToken=" + raw, HttpJemsAuthClient.FormatUserTokenCookie("UserToken=" + raw));
+        Assert.DoesNotContain(
+            "UserToken=UserToken=",
+            HttpJemsAuthClient.FormatUserTokenCookie("UserToken=" + raw),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("\"", HttpJemsAuthClient.FormatUserTokenCookie("UserToken=" + raw), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetWip_sends_parsed_usertoken_field_not_the_form_envelope()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        const string raw = "abc,def;ghi=jkl%3D";
+        var thrown = await Record.ExceptionAsync(
+            () => client.GetWipInformationAsync(JemsConfiguration.DefaultGetWipUrl, "SN", "UserToken=" + raw));
+
+        Assert.Null(thrown);
+        var header = CookieHeader(seen!);
+        Assert.Equal("UserToken=" + raw, header);
+        Assert.DoesNotContain("UserToken=UserToken=", header, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"", header, StringComparison.Ordinal);
+        Assert.Null(seen!.Headers.Authorization);
+        Assert.Equal(raw, HttpJemsAuthClient.CreateUserTokenCookie(
+            new Uri(JemsConfiguration.DefaultGetWipUrl),
+            "UserToken=" + raw).Value);
+    }
+
+    [Fact]
     public void UserToken_cookie_is_named_usertoken_on_jems_host_and_root_path()
     {
         var uri = new Uri(JemsConfiguration.DefaultGetWipUrl);
