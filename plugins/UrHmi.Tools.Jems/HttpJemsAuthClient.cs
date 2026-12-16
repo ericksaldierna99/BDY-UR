@@ -63,7 +63,11 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
         }
 
         var url = JemsConfiguration.WithSerialNumber(getWipUrl, serialNumber);
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        var uri = new Uri(url, new UriCreationOptions
+        {
+            DangerousDisablePathAndQueryCanonicalization = true,
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.Remove("Authorization");
         request.Headers.Remove("Cookie");
         request.Headers.TryAddWithoutValidation(

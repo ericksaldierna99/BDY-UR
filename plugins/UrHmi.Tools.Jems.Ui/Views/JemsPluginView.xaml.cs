@@ -46,15 +46,17 @@ public partial class JemsPluginView : UserControl
     private void GetInfo_OnClick(object sender, RoutedEventArgs e)
     {
         RestoreToolContext();
+        TestSnBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        var sn = TestSnBox.Text ?? string.Empty;
         if (_tool is IJemsGetInfo fromTool)
         {
-            _ = fromTool.RunGetInfoAsync();
+            _ = fromTool.RunGetInfoAsync(sn);
             return;
         }
 
         if (DataContext is IJemsGetInfo fromContext)
         {
-            _ = fromContext.RunGetInfoAsync();
+            _ = fromContext.RunGetInfoAsync(sn);
         }
     }
 }

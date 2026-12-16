@@ -34,7 +34,8 @@ public sealed record JemsConfiguration(string User, string Password, string Sign
     }
 
     /// <summary>
-    /// Sets or replaces SerialNumber from TestSn. SiteName and other query keys stay as stored in JSON.
+    /// Puts the current SN textbox after SerialNumber= without rebuilding the rest of the JSON URL.
+    /// SiteName and encoding already in getWipUrl stay as stored. Hyphens in the SN are not escaped.
     /// </summary>
     public static string WithSerialNumber(string getWipUrl, string serialNumber)
     {
@@ -43,39 +44,64 @@ public sealed record JemsConfiguration(string User, string Password, string Sign
             throw new ArgumentException("getWipUrl must be an absolute http or https URL.", nameof(getWipUrl));
         }
 
-        var uri = new Uri(getWipUrl.Trim(), UriKind.Absolute);
-        var query = uri.Query.TrimStart('?');
-        var rebuilt = new List<string>();
-        var found = false;
-        if (query.Length > 0)
+        var url = getWipUrl.Trim();
+        var encoded = EncodeSerialNumber(serialNumber ?? string.Empty);
+        var queryStart = url.IndexOf('?', StringComparison.Ordinal);
+        if (queryStart < 0)
         {
-            foreach (var part in query.Split('&'))
-            {
-                if (part.Length == 0)
-                {
-                    continue;
-                }
+            return url + "?SerialNumber=" + encoded;
+        }
 
-                var eq = part.IndexOf('=');
-                var key = eq < 0 ? part : part[..eq];
-                if (string.Equals(Uri.UnescapeDataString(key), "SerialNumber", StringComparison.OrdinalIgnoreCase))
-                {
-                    rebuilt.Add("SerialNumber=" + Uri.EscapeDataString(serialNumber ?? string.Empty));
-                    found = true;
-                }
-                else
-                {
-                    rebuilt.Add(part);
-                }
+        var path = url[..queryStart];
+        var query = url[(queryStart + 1)..];
+        var parts = query.Length == 0 ? [] : query.Split('&');
+        var rebuilt = new List<string>(parts.Length + 1);
+        var found = false;
+        foreach (var part in parts)
+        {
+            if (part.Length == 0)
+            {
+                continue;
+            }
+
+            var eq = part.IndexOf('=');
+            var key = eq < 0 ? part : part[..eq];
+            if (string.Equals(UnescapeQueryKey(key), "SerialNumber", StringComparison.OrdinalIgnoreCase))
+            {
+                rebuilt.Add("SerialNumber=" + encoded);
+                found = true;
+            }
+            else
+            {
+                rebuilt.Add(part);
             }
         }
 
         if (!found)
         {
-            rebuilt.Add("SerialNumber=" + Uri.EscapeDataString(serialNumber ?? string.Empty));
+            rebuilt.Add("SerialNumber=" + encoded);
         }
 
-        return uri.GetLeftPart(UriPartial.Path) + "?" + string.Join("&", rebuilt);
+        return path + "?" + string.Join("&", rebuilt);
+    }
+
+    /// <summary>
+    /// EscapeDataString leaves unreserved characters (A–Z, 0–9, hyphen) as-is, so
+    /// S40726-07A02121C-AA stays exactly that. Spaces and slashes are encoded.
+    /// </summary>
+    public static string EncodeSerialNumber(string serialNumber) =>
+        Uri.EscapeDataString(serialNumber ?? string.Empty);
+
+    private static string UnescapeQueryKey(string key)
+    {
+        try
+        {
+            return Uri.UnescapeDataString(key);
+        }
+        catch (UriFormatException)
+        {
+            return key;
+        }
     }
 
     public IReadOnlyList<string> Validate()

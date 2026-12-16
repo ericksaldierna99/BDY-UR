@@ -49,13 +49,15 @@
       </Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0" VerticalAlignment="Top">
         <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="SN" />
-        <TextBox Style="{DynamicResource SettingFieldStyle}"
+        <TextBox x:Name="TestSnBox"
+                 Style="{DynamicResource SettingFieldStyle}"
                  IsReadOnly="False"
                  Text="{Binding TestSn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         <Button Style="{DynamicResource SettingButtonStyle}"
                 Margin="0,12,0,0"
                 Content="Get info"
                 Command="{Binding GetInfoCommand}"
+                CommandParameter="{Binding Text, ElementName=TestSnBox}"
                 Click="GetInfo_OnClick" />
       </StackPanel>
       <TextBox Grid.Column="2"

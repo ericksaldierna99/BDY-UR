@@ -277,10 +277,45 @@ public sealed class JemsViewModelTests
             sut.TestSn = "SN-2";
             await sut.RunGetInfoAsync();
 
-            Assert.Equal("HTTP 200: empty response.", sut.GetInfoAnswer);
+            Assert.StartsWith("HTTP 200: empty response.", sut.GetInfoAnswer, StringComparison.Ordinal);
+            Assert.Contains("SerialNumber=SN-2", sut.GetInfoAnswer, StringComparison.Ordinal);
             Assert.Equal(1, auth.GetWipCalls);
             Assert.Equal("SN-2", auth.LastSerialNumber);
             Assert.Equal("token-body", auth.LastUserToken);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_reads_sn_at_click_time_not_a_frozen_url()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, """{"wip":true}"""));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            sut.TestSn = "FIRST";
+            await sut.RunGetInfoAsync("S40726-07A02121C-AA");
+
+            Assert.Equal("S40726-07A02121C-AA", auth.LastSerialNumber);
+            Assert.Equal("S40726-07A02121C-AA", sut.TestSn);
+            Assert.Equal(JemsConfiguration.DefaultGetWipUrl, auth.LastGetWipUrl);
+            Assert.Equal("""{"wip":true}""", sut.GetInfoAnswer);
         }
         finally
         {

@@ -6,7 +6,7 @@ namespace UrHmi.Tools.Jems;
 
 public interface IJemsGetInfo
 {
-    Task RunGetInfoAsync();
+    Task RunGetInfoAsync(string? serialNumber = null);
 }
 
 public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDisposable
@@ -18,7 +18,6 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     private readonly string _configPath;
     private readonly SynchronizationContext? _ui;
     private int _disposed;
-    private int _getInfoGate;
     private string _signInUrl;
     private string _getWipUrl;
 
@@ -41,7 +40,15 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         _password = loaded.Password;
         _signInUrl = loaded.SignInUrl;
         _getWipUrl = loaded.GetWipUrl;
-        GetInfoCommand = new AsyncRelayCommand(GetInfoAsync);
+        GetInfoCommand = new AsyncRelayCommand<string?>(serial =>
+        {
+            if (serial is not null)
+            {
+                TestSn = serial;
+            }
+
+            return GetInfoAsync();
+        });
     }
 
     [ObservableProperty]
@@ -114,16 +121,22 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         }
     }
 
-    /// <summary>UI Click and Command both call this. Always writes the Get-info box.</summary>
-    public Task RunGetInfoAsync() => GetInfoCommand.ExecuteAsync(null);
+    /// <summary>Click passes the SN textbox text so SerialNumber is never frozen from an earlier load.</summary>
+    public Task RunGetInfoAsync(string? serialNumber = null)
+    {
+        if (serialNumber is not null)
+        {
+            TestSn = serialNumber;
+        }
+
+        return GetInfoAsync();
+    }
 
     private async Task GetInfoAsync()
     {
-        if (Interlocked.CompareExchange(ref _getInfoGate, 1, 0) != 0)
-        {
-            return;
-        }
-
+        ReloadFromJson();
+        var sn = TestSn ?? string.Empty;
+        var url = JemsConfiguration.WithSerialNumber(_getWipUrl, sn);
         try
         {
             if (string.IsNullOrEmpty(_userToken))
@@ -132,23 +145,27 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
                 return;
             }
 
-            SetGetInfoAnswer("Requesting…");
-            ReloadFromJson();
+            SetGetInfoAnswer("Requesting…" + Environment.NewLine + url);
             var result = await _auth
-                .GetWipInformationAsync(_getWipUrl, TestSn ?? string.Empty, _userToken)
+                .GetWipInformationAsync(_getWipUrl, sn, _userToken)
                 .ConfigureAwait(false);
             var body = result.Body ?? string.Empty;
+            if (!result.Succeeded)
+            {
+                SetGetInfoAnswer(
+                    (string.IsNullOrWhiteSpace(body) ? $"HTTP {result.StatusCode}: empty response." : body)
+                    + Environment.NewLine
+                    + url);
+                return;
+            }
+
             SetGetInfoAnswer(string.IsNullOrWhiteSpace(body)
-                ? $"HTTP {result.StatusCode}: empty response."
+                ? $"HTTP {result.StatusCode}: empty response." + Environment.NewLine + url
                 : body);
         }
         catch (Exception ex)
         {
-            SetGetInfoAnswer(ex.Message);
-        }
-        finally
-        {
-            Interlocked.Exchange(ref _getInfoGate, 0);
+            SetGetInfoAnswer(ex.Message + Environment.NewLine + url);
         }
     }
 

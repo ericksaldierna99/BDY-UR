@@ -77,6 +77,8 @@ public sealed class CoreIsolationTests
         Assert.Contains("Content=\"Get info\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Click=\"GetInfo_OnClick\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Command=\"{Binding GetInfoCommand}\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("CommandParameter=\"{Binding Text, ElementName=TestSnBox}\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"TestSnBox\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
         Assert.Contains("AuthenticationHeaderValue", client, StringComparison.Ordinal);

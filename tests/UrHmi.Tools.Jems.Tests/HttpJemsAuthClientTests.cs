@@ -85,7 +85,7 @@ public sealed class HttpJemsAuthClientTests
         Assert.StartsWith("UserToken=", CookieHeader(seen), StringComparison.Ordinal);
         Assert.Equal(
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN-100",
-            seen.RequestUri?.AbsoluteUri);
+            RequestUrl(seen));
     }
 
     [Fact]
@@ -109,8 +109,34 @@ public sealed class HttpJemsAuthClientTests
 
         Assert.Equal(
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN%201%2F2",
-            seen!.RequestUri?.AbsoluteUri);
-        Assert.Null(seen.Headers.Authorization);
+            RequestUrl(seen!));
+        Assert.Null(seen!.Headers.Authorization);
+        Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
+    }
+
+    [Fact]
+    public async Task GetWip_uses_current_sn_exactly_including_hyphens()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        await client.GetWipInformationAsync(
+            JemsConfiguration.DefaultGetWipUrl,
+            "S40726-07A02121C-AA",
+            SignInBody);
+
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=S40726-07A02121C-AA",
+            RequestUrl(seen!));
+        Assert.Null(seen!.Headers.Authorization);
         Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
     }
 
@@ -135,7 +161,7 @@ public sealed class HttpJemsAuthClientTests
 
         Assert.Equal(
             "https://example.test/api/Wips/GetWipInformationBySerialNumber?SiteName=Custom%20Site&SerialNumber=ABC",
-            seen!.RequestUri?.AbsoluteUri);
+            RequestUrl(seen!));
     }
 
     [Fact]
@@ -177,6 +203,9 @@ public sealed class HttpJemsAuthClientTests
 
     private static string? CookieHeader(HttpRequestMessage request) =>
         request.Headers.TryGetValues("Cookie", out var values) ? string.Join("; ", values) : null;
+
+    private static string? RequestUrl(HttpRequestMessage request) =>
+        request.RequestUri?.OriginalString ?? request.RequestUri?.AbsoluteUri;
 
     private sealed class CallbackHandler : HttpMessageHandler
     {

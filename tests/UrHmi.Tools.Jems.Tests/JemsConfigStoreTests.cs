@@ -163,4 +163,28 @@ public sealed class JemsConfigStoreTests
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN%201",
             url);
     }
+
+    [Fact]
+    public void WithSerialNumber_uses_current_sn_hyphens_and_empty_serialnumber_equals()
+    {
+        const string sn = "S40726-07A02121C-AA";
+        const string expected =
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=S40726-07A02121C-AA";
+
+        Assert.Equal(expected, JemsConfiguration.WithSerialNumber(JemsConfiguration.DefaultGetWipUrl, sn));
+        Assert.Equal(
+            expected,
+            JemsConfiguration.WithSerialNumber(
+                JemsConfiguration.DefaultGetWipUrl + "OLD",
+                sn));
+
+        var withoutSerial =
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg";
+        Assert.Equal(expected, JemsConfiguration.WithSerialNumber(withoutSerial, sn));
+
+        var first = JemsConfiguration.WithSerialNumber(JemsConfiguration.DefaultGetWipUrl, "FIRST");
+        var second = JemsConfiguration.WithSerialNumber(JemsConfiguration.DefaultGetWipUrl, sn);
+        Assert.NotEqual(first, second);
+        Assert.Equal(expected, second);
+    }
 }
