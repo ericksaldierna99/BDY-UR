@@ -4,11 +4,14 @@ using System.Text;
 namespace UrHmi.Tools.Jems;
 
 /// <summary>
-/// GET sign-in with HTTP Basic Auth. TLS uses the default validator.
-/// Tests inject <see cref="HttpMessageHandler"/>; production does not skip certificates.
+/// Sign In: GET + HTTP Basic Auth, no UserToken cookie.
+/// Other JEMS APIs: GET with Cookie UserToken=&lt;Sign In response body&gt;, no Basic Auth.
+/// TLS uses the default validator. Tests inject <see cref="HttpMessageHandler"/>; production does not skip certificates.
 /// </summary>
 public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
 {
+    internal const string UserTokenCookieName = "UserToken";
+
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
 
@@ -27,7 +30,7 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
         _ownsClient = false;
     }
 
-    public async Task<string> SignInAsync(
+    public async Task<JemsHttpResult> SignInAsync(
         string user,
         string password,
         string signInUrl,
@@ -45,8 +48,43 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
         var raw = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", raw);
 
+        return await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<JemsHttpResult> GetWipInformationAsync(
+        string getWipUrl,
+        string serialNumber,
+        string userToken,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(userToken))
+        {
+            throw new InvalidOperationException(JemsViewModel.MissingUserTokenMessage);
+        }
+
+        var url = JemsConfiguration.WithSerialNumber(getWipUrl, serialNumber);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation(
+            "Cookie",
+            UserTokenCookieName + "=" + ToCookieValue(userToken));
+
+        return await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<JemsHttpResult> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return new JemsHttpResult((int)response.StatusCode, body);
+    }
+
+    /// <summary>Cookie header cannot carry CR/LF. The Sign In body is otherwise used as-is (not logged).</summary>
+    internal static string ToCookieValue(string signInBody)
+    {
+        ArgumentNullException.ThrowIfNull(signInBody);
+        return signInBody.Trim()
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal);
     }
 
     public void Dispose()

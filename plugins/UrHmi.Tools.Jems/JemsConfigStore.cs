@@ -46,6 +46,11 @@ public sealed class JemsConfigStore
                 configuration = configuration with { SignInUrl = JemsConfiguration.DefaultSignInUrl };
             }
 
+            if (!JemsConfiguration.IsValidGetWipUrl(configuration.GetWipUrl))
+            {
+                configuration = configuration with { GetWipUrl = JemsConfiguration.DefaultGetWipUrl };
+            }
+
             return configuration;
         }
         catch (JsonException)
@@ -131,6 +136,12 @@ public sealed class JemsConfigStore
             return false;
         }
 
+        if (string.Equals(propertyName, "userToken", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(propertyName, "UserToken", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
         return SensitiveConfigurationKeys.IsSensitive(propertyName);
     }
 
@@ -142,20 +153,26 @@ public sealed class JemsConfigStore
 
         public string? SignInUrl { get; init; }
 
+        public string? GetWipUrl { get; init; }
+
         public JemsConfiguration ToDomain() =>
             new(
                 User ?? string.Empty,
                 Password ?? string.Empty,
                 string.IsNullOrWhiteSpace(SignInUrl)
                     ? JemsConfiguration.DefaultSignInUrl
-                    : SignInUrl.Trim());
+                    : SignInUrl.Trim(),
+                string.IsNullOrWhiteSpace(GetWipUrl)
+                    ? JemsConfiguration.DefaultGetWipUrl
+                    : GetWipUrl.Trim());
 
         public static Document FromDomain(JemsConfiguration configuration) =>
             new()
             {
                 User = configuration.User ?? string.Empty,
                 Password = configuration.Password ?? string.Empty,
-                SignInUrl = configuration.SignInUrl ?? JemsConfiguration.DefaultSignInUrl
+                SignInUrl = configuration.SignInUrl ?? JemsConfiguration.DefaultSignInUrl,
+                GetWipUrl = configuration.GetWipUrl ?? JemsConfiguration.DefaultGetWipUrl
             };
     }
 }

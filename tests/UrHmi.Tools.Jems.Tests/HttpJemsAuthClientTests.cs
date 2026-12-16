@@ -7,6 +7,8 @@ namespace UrHmi.Tools.Jems.Tests;
 
 public sealed class HttpJemsAuthClientTests
 {
+    private const string SignInBody = """{"token":"session-from-signin"}""";
+
     [Fact]
     public async Task Get_uses_basic_auth_and_returns_the_response_body()
     {
@@ -21,18 +23,21 @@ public sealed class HttpJemsAuthClientTests
         });
 
         using var client = new HttpJemsAuthClient(handler);
-        var body = await client.SignInAsync(
+        var result = await client.SignInAsync(
             "cell-user",
             "cell-pass",
             JemsConfiguration.DefaultSignInUrl);
 
-        Assert.Equal("""{"ok":true}""", body);
+        Assert.Equal(200, result.StatusCode);
+        Assert.True(result.Succeeded);
+        Assert.Equal("""{"ok":true}""", result.Body);
         Assert.NotNull(seen);
         Assert.Equal(HttpMethod.Get, seen!.Method);
         Assert.Equal(JemsConfiguration.DefaultSignInUrl, seen.RequestUri?.ToString());
         Assert.Equal(new AuthenticationHeaderValue(
             "Basic",
             Convert.ToBase64String(Encoding.UTF8.GetBytes("cell-user:cell-pass"))), seen.Headers.Authorization);
+        Assert.False(seen.Headers.Contains("Cookie"));
     }
 
     [Fact]
@@ -45,10 +50,122 @@ public sealed class HttpJemsAuthClientTests
             }));
 
         using var client = new HttpJemsAuthClient(handler);
-        var body = await client.SignInAsync("u", "p", "https://jems.example.test/api/user/signin");
+        var result = await client.SignInAsync("u", "p", "https://jems.example.test/api/user/signin");
 
-        Assert.Equal("""{"error":"denied"}""", body);
+        Assert.Equal(401, result.StatusCode);
+        Assert.False(result.Succeeded);
+        Assert.Equal("""{"error":"denied"}""", result.Body);
     }
+
+    [Fact]
+    public async Task GetWip_sends_usertoken_cookie_and_no_basic_auth()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"wip":1}""", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        var result = await client.GetWipInformationAsync(
+            JemsConfiguration.DefaultGetWipUrl,
+            "SN-100",
+            SignInBody);
+
+        Assert.Equal(200, result.StatusCode);
+        Assert.Equal("""{"wip":1}""", result.Body);
+        Assert.NotNull(seen);
+        Assert.Equal(HttpMethod.Get, seen!.Method);
+        Assert.Null(seen.Headers.Authorization);
+        Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN-100",
+            seen.RequestUri?.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task GetWip_replaces_existing_serial_and_url_encodes_testsn()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        const string url =
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=OLD";
+
+        await client.GetWipInformationAsync(url, "SN 1/2", SignInBody);
+
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN%201%2F2",
+            seen!.RequestUri?.AbsoluteUri);
+        Assert.Null(seen.Headers.Authorization);
+        Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
+    }
+
+    [Fact]
+    public async Task GetWip_keeps_sitename_from_json_url()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        const string url =
+            "https://example.test/api/Wips/GetWipInformationBySerialNumber?SiteName=Custom%20Site&SerialNumber=";
+
+        await client.GetWipInformationAsync(url, "ABC", SignInBody);
+
+        Assert.Equal(
+            "https://example.test/api/Wips/GetWipInformationBySerialNumber?SiteName=Custom%20Site&SerialNumber=ABC",
+            seen!.RequestUri?.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task GetWip_throws_when_usertoken_is_empty()
+    {
+        var sent = false;
+        var handler = new CallbackHandler((_, _) =>
+        {
+            sent = true;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.GetWipInformationAsync(JemsConfiguration.DefaultGetWipUrl, "SN", string.Empty));
+
+        Assert.Equal(JemsViewModel.MissingUserTokenMessage, ex.Message);
+        Assert.False(sent);
+    }
+
+    [Fact]
+    public void ToCookieValue_strips_crlf()
+    {
+        Assert.Equal("abcdef", HttpJemsAuthClient.ToCookieValue("  abc\r\ndef  "));
+    }
+
+    private static string? CookieHeader(HttpRequestMessage request) =>
+        request.Headers.TryGetValues("Cookie", out var values) ? string.Join("; ", values) : null;
 
     private sealed class CallbackHandler : HttpMessageHandler
     {

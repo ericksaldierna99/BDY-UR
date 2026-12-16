@@ -14,6 +14,9 @@ public sealed class JemsConfigStoreTests
         Assert.Equal(string.Empty, configuration.User);
         Assert.Equal(string.Empty, configuration.Password);
         Assert.Equal(JemsConfiguration.DefaultSignInUrl, configuration.SignInUrl);
+        Assert.Equal(JemsConfiguration.DefaultGetWipUrl, configuration.GetWipUrl);
+        Assert.Contains("GetWipInformationBySerialNumber", configuration.GetWipUrl, StringComparison.Ordinal);
+        Assert.Contains("SiteName=St.%20Petersburg", configuration.GetWipUrl, StringComparison.Ordinal);
         Assert.Empty(configuration.Validate());
     }
 
@@ -32,16 +35,23 @@ public sealed class JemsConfigStoreTests
             Assert.Equal(string.Empty, loaded.User);
             Assert.Equal(string.Empty, loaded.Password);
             Assert.Equal(JemsConfiguration.DefaultSignInUrl, loaded.SignInUrl);
+            Assert.Equal(JemsConfiguration.DefaultGetWipUrl, loaded.GetWipUrl);
             Assert.Contains("\"user\"", json, StringComparison.Ordinal);
             Assert.Contains("\"password\"", json, StringComparison.Ordinal);
             Assert.Contains("\"signInUrl\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"getWipUrl\"", json, StringComparison.Ordinal);
             Assert.Contains(JemsConfiguration.DefaultSignInUrl, json, StringComparison.Ordinal);
-            Assert.DoesNotContain("token", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("testSn", json, StringComparison.OrdinalIgnoreCase);
             using var document = JsonDocument.Parse(json);
+            Assert.Equal(JemsConfiguration.DefaultGetWipUrl, document.RootElement.GetProperty("getWipUrl").GetString());
+            Assert.False(document.RootElement.TryGetProperty("testSn", out _));
+            Assert.False(document.RootElement.TryGetProperty("UserToken", out _));
+            Assert.False(document.RootElement.TryGetProperty("token", out _));
             Assert.False(JemsConfigStore.ContainsRejectedSensitiveProperty(document.RootElement, out _));
             Assert.True(SensitiveConfigurationKeys.IsSensitive("password"));
             Assert.True(SensitiveConfigurationKeys.IsSensitive("token"));
             Assert.False(SensitiveConfigurationKeys.IsSensitive("signInUrl"));
+            Assert.False(SensitiveConfigurationKeys.IsSensitive("getWipUrl"));
         }
         finally
         {
@@ -66,6 +76,30 @@ public sealed class JemsConfigStoreTests
             Assert.Equal("cell-user", loaded.User);
             Assert.Equal("local-only", loaded.Password);
             Assert.Equal("https://jems.example.test/api/user/signin", loaded.SignInUrl);
+            Assert.Equal(JemsConfiguration.DefaultGetWipUrl, loaded.GetWipUrl);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Loads_getwipurl_from_json_without_testsn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, JemsConfiguration.FileName);
+            File.WriteAllText(
+                path,
+                """{"user":"alice","password":"s3cret","signInUrl":"https://jems.example.test/signin","getWipUrl":"https://jems.example.test/wip?SiteName=X&SerialNumber="}""");
+
+            var loaded = JemsConfigStore.LoadOrCreate(directory);
+
+            Assert.Equal("https://jems.example.test/wip?SiteName=X&SerialNumber=", loaded.GetWipUrl);
+            Assert.DoesNotContain("testSn", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -90,6 +124,7 @@ public sealed class JemsConfigStoreTests
             Assert.Equal(string.Empty, loaded.User);
             Assert.Equal(string.Empty, loaded.Password);
             Assert.Equal(JemsConfiguration.DefaultSignInUrl, loaded.SignInUrl);
+            Assert.Equal(JemsConfiguration.DefaultGetWipUrl, loaded.GetWipUrl);
         }
         finally
         {
@@ -111,10 +146,21 @@ public sealed class JemsConfigStoreTests
 
             Assert.Equal("cell-user", loaded.User);
             Assert.Equal(JemsConfiguration.DefaultSignInUrl, loaded.SignInUrl);
+            Assert.Equal(JemsConfiguration.DefaultGetWipUrl, loaded.GetWipUrl);
         }
         finally
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Fact]
+    public void WithSerialNumber_replaces_query_and_keeps_sitename()
+    {
+        var url = JemsConfiguration.WithSerialNumber(JemsConfiguration.DefaultGetWipUrl, "SN 1");
+
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN%201",
+            url);
     }
 }

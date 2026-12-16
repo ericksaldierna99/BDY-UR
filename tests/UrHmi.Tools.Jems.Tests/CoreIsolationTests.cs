@@ -1,4 +1,5 @@
 using System.Text.Json;
+using UrHmi.Tools.Jems;
 
 namespace UrHmi.Tools.Jems.Tests;
 
@@ -35,10 +36,17 @@ public sealed class CoreIsolationTests
         Assert.Equal(
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/user/signin",
             document.RootElement.GetProperty("signInUrl").GetString());
+        Assert.Equal(
+            JemsConfiguration.DefaultGetWipUrl,
+            document.RootElement.GetProperty("getWipUrl").GetString());
         Assert.False(document.RootElement.TryGetProperty("token", out _));
+        Assert.False(document.RootElement.TryGetProperty("testSn", out _));
+        Assert.False(document.RootElement.TryGetProperty("UserToken", out _));
+        Assert.False(document.RootElement.TryGetProperty("userToken", out _));
         Assert.DoesNotContain("jems-stub-token", pluginJson, StringComparison.Ordinal);
         Assert.DoesNotContain("password", hmiJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("signInUrl", hmiJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("getWipUrl", hmiJson, StringComparison.Ordinal);
         Assert.Contains("\"jems\"", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("Jems", domainConfig, StringComparison.Ordinal);
         Assert.DoesNotContain("jems-stub-token", client, StringComparison.Ordinal);
@@ -49,6 +57,13 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("LogWarning", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("JemsConfigStore.Save", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("IsReadOnly=\"False\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding User, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding Password, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding TestSn, Mode=TwoWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("Content=\"Get info\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
+        Assert.Contains("AuthenticationHeaderValue", client, StringComparison.Ordinal);
         Assert.Contains("Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Height=\"Auto\"", xaml, StringComparison.Ordinal);
         Assert.Contains("VerticalAlignment=\"Top\"", xaml, StringComparison.Ordinal);

@@ -23,9 +23,11 @@ public sealed class JemsViewModelTests
             await sut.LogInCommand.ExecuteAsync(null);
 
             Assert.Equal("recorded-body", sut.Answer);
+            Assert.Equal("recorded-body", sut.UserToken);
             Assert.Equal("cell-user", auth.LastUser);
             Assert.Equal("local-only", auth.LastPassword);
             Assert.Equal(JemsConfiguration.DefaultSignInUrl, auth.LastSignInUrl);
+            Assert.False(File.Exists(JemsConfigStore.ResolvePath(directory)));
         }
         finally
         {
@@ -50,8 +52,10 @@ public sealed class JemsViewModelTests
 
             sut.User = "edited-user";
             sut.Password = "edited-password";
+            sut.TestSn = "SN-99";
 
             Assert.False(File.Exists(path));
+            Assert.Equal(string.Empty, sut.UserToken);
         }
         finally
         {
@@ -76,7 +80,11 @@ public sealed class JemsViewModelTests
                 directory);
 
             JemsConfigStore.Save(
-                new JemsConfiguration("json-user", "json-password", "https://jems.example.test/api/user/signin"),
+                new JemsConfiguration(
+                    "json-user",
+                    "json-password",
+                    "https://jems.example.test/api/user/signin",
+                    "https://jems.example.test/wip?SiteName=X&SerialNumber="),
                 JemsConfigStore.ResolvePath(directory));
 
             await sut.LogInCommand.ExecuteAsync(null);
@@ -86,6 +94,156 @@ public sealed class JemsViewModelTests
             Assert.Equal("json-user", auth.LastUser);
             Assert.Equal("json-password", auth.LastPassword);
             Assert.Equal("https://jems.example.test/api/user/signin", auth.LastSignInUrl);
+            Assert.Equal("https://jems.example.test/wip?SiteName=X&SerialNumber=", sut.GetWipUrl);
+            Assert.DoesNotContain("recorded-body", File.ReadAllText(JemsConfigStore.ResolvePath(directory)), StringComparison.Ordinal);
+            Assert.DoesNotContain("UserToken", File.ReadAllText(JemsConfigStore.ResolvePath(directory)), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Log_in_does_not_keep_usertoken_when_signin_fails()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(new JemsHttpResult(401, """{"error":"nope"}"""));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+
+            Assert.Equal("""{"error":"nope"}""", sut.Answer);
+            Assert.Equal(string.Empty, sut.UserToken);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_shows_message_when_usertoken_is_empty()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient();
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            sut.TestSn = "SN-1";
+            await sut.GetInfoCommand.ExecuteAsync(null);
+
+            Assert.Equal(JemsViewModel.MissingUserTokenMessage, sut.GetInfoAnswer);
+            Assert.Equal(0, auth.GetWipCalls);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_sends_usertoken_not_basic_auth()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, """{"wip":true}"""));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                new JemsConfiguration(
+                    "alice",
+                    "from-json",
+                    "https://jems.example.test/signin",
+                    "https://jems.example.test/wip?SiteName=X&SerialNumber="),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            sut.TestSn = "SN-99";
+            await sut.GetInfoCommand.ExecuteAsync(null);
+
+            Assert.Equal("""{"wip":true}""", sut.GetInfoAnswer);
+            Assert.Equal(1, auth.GetWipCalls);
+            Assert.Equal("https://jems.example.test/wip?SiteName=X&SerialNumber=", auth.LastGetWipUrl);
+            Assert.Equal("SN-99", auth.LastSerialNumber);
+            Assert.Equal("token-body", auth.LastUserToken);
+            Assert.Null(auth.LastGetWipUser);
+            Assert.Null(auth.LastGetWipPassword);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_uses_getwipurl_from_json_not_ui()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "tok"),
+                getWip: new JemsHttpResult(200, "ok"));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            JemsConfigStore.Save(
+                new JemsConfiguration(
+                    string.Empty,
+                    string.Empty,
+                    "https://jems.example.test/signin",
+                    "https://from-json.test/wip?SerialNumber="),
+                JemsConfigStore.ResolvePath(directory));
+
+            await sut.LogInCommand.ExecuteAsync(null);
+
+            JemsConfigStore.Save(
+                new JemsConfiguration(
+                    string.Empty,
+                    string.Empty,
+                    "https://jems.example.test/signin",
+                    "https://reloaded.test/wip?SerialNumber="),
+                JemsConfigStore.ResolvePath(directory));
+
+            await sut.GetInfoCommand.ExecuteAsync(null);
+
+            Assert.Equal("ok", sut.GetInfoAnswer);
+            Assert.Equal("https://reloaded.test/wip?SerialNumber=", auth.LastGetWipUrl);
+            Assert.DoesNotContain("testSn", File.ReadAllText(JemsConfigStore.ResolvePath(directory)), StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -97,13 +255,39 @@ public sealed class JemsViewModelTests
 
 internal sealed class RecordingAuthClient : IJemsAuthClient
 {
+    private readonly JemsHttpResult _signIn;
+    private readonly JemsHttpResult _getWip;
+
+    public RecordingAuthClient()
+        : this(new JemsHttpResult(200, "recorded-body"))
+    {
+    }
+
+    public RecordingAuthClient(JemsHttpResult signIn, JemsHttpResult? getWip = null)
+    {
+        _signIn = signIn;
+        _getWip = getWip ?? new JemsHttpResult(200, string.Empty);
+    }
+
     public string? LastUser { get; private set; }
 
     public string? LastPassword { get; private set; }
 
     public string? LastSignInUrl { get; private set; }
 
-    public Task<string> SignInAsync(
+    public string? LastGetWipUrl { get; private set; }
+
+    public string? LastSerialNumber { get; private set; }
+
+    public string? LastUserToken { get; private set; }
+
+    public string? LastGetWipUser { get; private set; }
+
+    public string? LastGetWipPassword { get; private set; }
+
+    public int GetWipCalls { get; private set; }
+
+    public Task<JemsHttpResult> SignInAsync(
         string user,
         string password,
         string signInUrl,
@@ -112,6 +296,21 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         LastUser = user;
         LastPassword = password;
         LastSignInUrl = signInUrl;
-        return Task.FromResult("recorded-body");
+        return Task.FromResult(_signIn);
+    }
+
+    public Task<JemsHttpResult> GetWipInformationAsync(
+        string getWipUrl,
+        string serialNumber,
+        string userToken,
+        CancellationToken cancellationToken = default)
+    {
+        GetWipCalls++;
+        LastGetWipUrl = getWipUrl;
+        LastSerialNumber = serialNumber;
+        LastUserToken = userToken;
+        LastGetWipUser = null;
+        LastGetWipPassword = null;
+        return Task.FromResult(_getWip);
     }
 }

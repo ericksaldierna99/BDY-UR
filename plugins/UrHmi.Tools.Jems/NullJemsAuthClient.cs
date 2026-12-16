@@ -4,7 +4,7 @@ internal sealed class NullJemsAuthClient : IJemsAuthClient
 {
     public static readonly NullJemsAuthClient Instance = new();
 
-    public Task<string> SignInAsync(
+    public Task<JemsHttpResult> SignInAsync(
         string user,
         string password,
         string signInUrl,
@@ -14,6 +14,19 @@ internal sealed class NullJemsAuthClient : IJemsAuthClient
         _ = user;
         _ = password;
         _ = signInUrl;
-        return Task.FromResult(string.Empty);
+        return Task.FromResult(new JemsHttpResult(0, string.Empty));
+    }
+
+    public Task<JemsHttpResult> GetWipInformationAsync(
+        string getWipUrl,
+        string serialNumber,
+        string userToken,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = getWipUrl;
+        _ = serialNumber;
+        _ = userToken;
+        return Task.FromResult(new JemsHttpResult(0, string.Empty));
     }
 }
