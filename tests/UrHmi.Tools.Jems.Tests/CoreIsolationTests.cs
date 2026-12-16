@@ -81,9 +81,11 @@ public sealed class CoreIsolationTests
         Assert.Contains("x:Name=\"TestSnBox\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
-        Assert.Contains("CookieContainer", client, StringComparison.Ordinal);
-        Assert.Contains("UseCookies = true", client, StringComparison.Ordinal);
-        Assert.Contains("Uri.EscapeDataString", client, StringComparison.Ordinal);
+        Assert.Contains("UseCookies = false", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("UseCookies = true", client, StringComparison.Ordinal);
+        Assert.Contains("TryAddWithoutValidation", client, StringComparison.Ordinal);
+        Assert.Contains("FormatUserTokenCookie", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("Uri.EscapeDataString", client, StringComparison.Ordinal);
         Assert.Contains("FormatGetInfoError", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("BQAAAAd", client, StringComparison.Ordinal);
         Assert.DoesNotContain("BQAAAAd", viewModel, StringComparison.Ordinal);
