@@ -4,6 +4,7 @@
   <Grid Margin="16">
     <TextBlock Style="{DynamicResource BodyTextStyle}"
                VerticalAlignment="Top"
+               IsHitTestVisible="False"
                Text="{Binding EmptyMessage}" />
     <ContentControl VerticalAlignment="Top"
                     Content="{Binding ActiveToolView}" />

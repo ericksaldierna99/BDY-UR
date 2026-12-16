@@ -55,7 +55,8 @@
         <Button Style="{DynamicResource SettingButtonStyle}"
                 Margin="0,12,0,0"
                 Content="Get info"
-                Command="{Binding GetInfoCommand}" />
+                Command="{Binding GetInfoCommand}"
+                Click="GetInfo_OnClick" />
       </StackPanel>
       <TextBox Grid.Column="2"
                Style="{DynamicResource SettingFieldStyle}"

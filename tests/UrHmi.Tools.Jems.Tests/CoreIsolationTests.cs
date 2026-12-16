@@ -75,6 +75,8 @@ public sealed class CoreIsolationTests
         Assert.Contains("Binding Password, Mode=OneWay", userBox, StringComparison.Ordinal);
         Assert.DoesNotContain("IsReadOnly=\"False\"", userBox, StringComparison.Ordinal);
         Assert.Contains("Content=\"Get info\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Click=\"GetInfo_OnClick\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding GetInfoCommand}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
         Assert.Contains("AuthenticationHeaderValue", client, StringComparison.Ordinal);

@@ -4,7 +4,12 @@ using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Tools.Jems;
 
-public sealed partial class JemsViewModel : ObservableObject, IDisposable
+public interface IJemsGetInfo
+{
+    Task RunGetInfoAsync();
+}
+
+public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDisposable
 {
     public const string MissingUserTokenMessage = "Sign in first. UserToken is empty.";
 
@@ -13,6 +18,7 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
     private readonly string _configPath;
     private readonly SynchronizationContext? _ui;
     private int _disposed;
+    private int _getInfoGate;
     private string _signInUrl;
     private string _getWipUrl;
 
@@ -35,6 +41,7 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
         _password = loaded.Password;
         _signInUrl = loaded.SignInUrl;
         _getWipUrl = loaded.GetWipUrl;
+        GetInfoCommand = new AsyncRelayCommand(GetInfoAsync);
     }
 
     [ObservableProperty]
@@ -55,8 +62,13 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LogInCommand))]
-    [NotifyCanExecuteChangedFor(nameof(GetInfoCommand))]
     private bool _isBusy;
+
+    /// <summary>
+    /// Always executable. CanExecute was !IsBusy, which made Get info a silent no-op when Log In left IsBusy stuck
+    /// or while AsyncRelayCommand considered a prior run still running.
+    /// </summary>
+    public IAsyncRelayCommand GetInfoCommand { get; }
 
     internal string SignInUrl => _signInUrl;
 
@@ -102,37 +114,51 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanGetInfo))]
+    /// <summary>UI Click and Command both call this. Always writes the Get-info box.</summary>
+    public Task RunGetInfoAsync() => GetInfoCommand.ExecuteAsync(null);
+
     private async Task GetInfoAsync()
     {
-        if (string.IsNullOrEmpty(_userToken))
+        if (Interlocked.CompareExchange(ref _getInfoGate, 1, 0) != 0)
         {
-            GetInfoAnswer = MissingUserTokenMessage;
             return;
         }
 
-        IsBusy = true;
         try
         {
+            if (string.IsNullOrEmpty(_userToken))
+            {
+                SetGetInfoAnswer(MissingUserTokenMessage);
+                return;
+            }
+
+            SetGetInfoAnswer("Requesting…");
             ReloadFromJson();
             var result = await _auth
-                .GetWipInformationAsync(_getWipUrl, TestSn, _userToken)
+                .GetWipInformationAsync(_getWipUrl, TestSn ?? string.Empty, _userToken)
                 .ConfigureAwait(false);
-            Post(() => GetInfoAnswer = result.Body ?? string.Empty);
+            var body = result.Body ?? string.Empty;
+            SetGetInfoAnswer(string.IsNullOrWhiteSpace(body)
+                ? $"HTTP {result.StatusCode}: empty response."
+                : body);
         }
         catch (Exception ex)
         {
-            Post(() => GetInfoAnswer = ex.Message);
+            SetGetInfoAnswer(ex.Message);
         }
         finally
         {
-            Post(() => IsBusy = false);
+            Interlocked.Exchange(ref _getInfoGate, 0);
         }
     }
 
     private bool CanLogIn() => !IsBusy;
 
-    private bool CanGetInfo() => !IsBusy;
+    private void SetGetInfoAnswer(string text)
+    {
+        GetInfoAnswer = text;
+        Post(() => GetInfoAnswer = text);
+    }
 
     private void ReloadFromJson()
     {

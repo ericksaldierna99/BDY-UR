@@ -154,6 +154,7 @@ public sealed class JemsViewModelTests
 
             Assert.Equal(JemsViewModel.MissingUserTokenMessage, sut.GetInfoAnswer);
             Assert.Equal(0, auth.GetWipCalls);
+            Assert.True(sut.GetInfoCommand.CanExecute(null));
         }
         finally
         {
@@ -244,6 +245,42 @@ public sealed class JemsViewModelTests
             Assert.Equal("ok", sut.GetInfoAnswer);
             Assert.Equal("https://reloaded.test/wip?SerialNumber=", auth.LastGetWipUrl);
             Assert.DoesNotContain("testSn", File.ReadAllText(JemsConfigStore.ResolvePath(directory)), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_command_fires_when_busy_and_shows_empty_http_body()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, string.Empty));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            sut.IsBusy = true;
+            Assert.True(sut.GetInfoCommand.CanExecute(null));
+            sut.TestSn = "SN-2";
+            await sut.RunGetInfoAsync();
+
+            Assert.Equal("HTTP 200: empty response.", sut.GetInfoAnswer);
+            Assert.Equal(1, auth.GetWipCalls);
+            Assert.Equal("SN-2", auth.LastSerialNumber);
+            Assert.Equal("token-body", auth.LastUserToken);
         }
         finally
         {

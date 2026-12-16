@@ -18,8 +18,8 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
     public HttpJemsAuthClient(HttpMessageHandler? handler = null)
     {
         _http = handler is null
-            ? new HttpClient()
-            : new HttpClient(handler, disposeHandler: true);
+            ? new HttpClient(CreateProductionHandler(), disposeHandler: true)
+            : new HttpClient(DisableCookieContainer(handler), disposeHandler: true);
         _http.Timeout = TimeSpan.FromSeconds(15);
         _ownsClient = true;
     }
@@ -64,6 +64,8 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
 
         var url = JemsConfiguration.WithSerialNumber(getWipUrl, serialNumber);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Remove("Authorization");
+        request.Headers.Remove("Cookie");
         request.Headers.TryAddWithoutValidation(
             "Cookie",
             UserTokenCookieName + "=" + ToCookieValue(userToken));
@@ -78,13 +80,43 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
         return new JemsHttpResult((int)response.StatusCode, body);
     }
 
-    /// <summary>Cookie header cannot carry CR/LF. The Sign In body is otherwise used as-is (not logged).</summary>
+    /// <summary>
+    /// Cookie header cannot carry CR/LF. The Sign In body is otherwise used as-is (not logged).
+    /// Cookie name is exactly UserToken — the API rejects other names.
+    /// </summary>
     internal static string ToCookieValue(string signInBody)
     {
         ArgumentNullException.ThrowIfNull(signInBody);
-        return signInBody.Trim()
-            .Replace("\r", string.Empty, StringComparison.Ordinal)
+        return signInBody.Replace("\r", string.Empty, StringComparison.Ordinal)
             .Replace("\n", string.Empty, StringComparison.Ordinal);
+    }
+
+    internal static string FormatUserTokenCookie(string signInBody) =>
+        UserTokenCookieName + "=" + ToCookieValue(signInBody);
+
+    /// <summary>
+    /// Default HttpClient uses a cookie container and strips a manual Cookie header.
+    /// Get info must send Cookie: UserToken=&lt;body&gt;, so cookie handling is off.
+    /// </summary>
+    private static HttpMessageHandler CreateProductionHandler()
+    {
+        var handler = new HttpClientHandler
+        {
+            UseCookies = false,
+            UseDefaultCredentials = false,
+        };
+        return handler;
+    }
+
+    private static HttpMessageHandler DisableCookieContainer(HttpMessageHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        if (handler is HttpClientHandler clientHandler)
+        {
+            clientHandler.UseCookies = false;
+        }
+
+        return handler;
     }
 
     public void Dispose()

@@ -13,6 +13,8 @@ public sealed class JemsViewFactory : IToolViewFactory
     public object CreateView(object viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
-        return new JemsPluginView { DataContext = viewModel };
+        var view = new JemsPluginView();
+        view.Attach(viewModel);
+        return view;
     }
 }

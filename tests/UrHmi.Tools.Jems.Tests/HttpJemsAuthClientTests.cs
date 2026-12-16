@@ -82,6 +82,7 @@ public sealed class HttpJemsAuthClientTests
         Assert.Equal(HttpMethod.Get, seen!.Method);
         Assert.Null(seen.Headers.Authorization);
         Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
+        Assert.StartsWith("UserToken=", CookieHeader(seen), StringComparison.Ordinal);
         Assert.Equal(
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN-100",
             seen.RequestUri?.AbsoluteUri);
@@ -159,9 +160,19 @@ public sealed class HttpJemsAuthClientTests
     }
 
     [Fact]
-    public void ToCookieValue_strips_crlf()
+    public void ToCookieValue_strips_crlf_and_keeps_the_signin_body()
     {
-        Assert.Equal("abcdef", HttpJemsAuthClient.ToCookieValue("  abc\r\ndef  "));
+        Assert.Equal("""{"token":"session-from-signin"}""", HttpJemsAuthClient.ToCookieValue(SignInBody + "\r\n"));
+        Assert.Equal("UserToken=" + SignInBody, HttpJemsAuthClient.FormatUserTokenCookie(SignInBody));
+        Assert.StartsWith("UserToken=", HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Production_handler_does_not_strip_the_usertoken_cookie_header()
+    {
+        var handler = new HttpClientHandler { UseCookies = true };
+        using var client = new HttpJemsAuthClient(handler);
+        Assert.False(handler.UseCookies);
     }
 
     private static string? CookieHeader(HttpRequestMessage request) =>
