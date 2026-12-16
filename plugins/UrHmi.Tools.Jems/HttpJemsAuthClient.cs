@@ -152,37 +152,10 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
     }
 
     /// <summary>
-    /// Cookie request header. Quotes the value when it contains comma, semicolon, or quotes
-    /// so HttpClient keeps a single Cookie header and does not strip it. The quoted text is the
-    /// raw Sign In body, not percent-encoded.
+    /// Cookie request header: UserToken=&lt;raw Sign In body&gt;, unquoted. Do not percent-encode.
     /// </summary>
     internal static string FormatUserTokenCookie(string signInBody) =>
-        UserTokenCookieName + "=" + QuoteIfNeeded(ToCookieValue(signInBody));
-
-    internal static string QuoteIfNeeded(string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        if (!NeedsQuote(value))
-        {
-            return value;
-        }
-
-        return "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
-    }
-
-    private static bool NeedsQuote(string value)
-    {
-        foreach (var ch in value)
-        {
-            if (ch < 0x21 || ch > 0x7E || ch is '"' or ',' or ';' or '\\')
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        UserTokenCookieName + "=" + ToCookieValue(signInBody);
 
     private static Uri CookieUri(Uri requestUri) =>
         new(requestUri.GetLeftPart(UriPartial.Authority) + "/");

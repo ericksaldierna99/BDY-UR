@@ -201,10 +201,9 @@ public sealed class HttpJemsAuthClientTests
         Assert.DoesNotContain("%3B", value, StringComparison.Ordinal);
 
         var header = HttpJemsAuthClient.FormatUserTokenCookie(raw);
-        Assert.StartsWith("UserToken=", header, StringComparison.Ordinal);
-        Assert.Contains(raw, header, StringComparison.Ordinal);
+        Assert.Equal("UserToken=" + raw, header);
+        Assert.DoesNotContain("\"", header, StringComparison.Ordinal);
         Assert.DoesNotContain(Uri.EscapeDataString(raw), header, StringComparison.Ordinal);
-        Assert.Equal("UserToken=" + HttpJemsAuthClient.QuoteIfNeeded(raw), header);
     }
 
     [Fact]
@@ -227,9 +226,8 @@ public sealed class HttpJemsAuthClientTests
 
         Assert.Null(thrown);
         var header = CookieHeader(seen!);
-        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(raw), header);
-        Assert.StartsWith("UserToken=", header, StringComparison.Ordinal);
-        Assert.Contains(raw, header, StringComparison.Ordinal);
+        Assert.Equal("UserToken=" + raw, header);
+        Assert.DoesNotContain("\"", header, StringComparison.Ordinal);
         Assert.Contains(",", header, StringComparison.Ordinal);
         Assert.Contains(";", header, StringComparison.Ordinal);
         Assert.DoesNotContain("%2C", header, StringComparison.Ordinal);

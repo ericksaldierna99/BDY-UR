@@ -85,6 +85,7 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("UseCookies = true", client, StringComparison.Ordinal);
         Assert.Contains("TryAddWithoutValidation", client, StringComparison.Ordinal);
         Assert.Contains("FormatUserTokenCookie", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("QuoteIfNeeded", client, StringComparison.Ordinal);
         Assert.DoesNotContain("Uri.EscapeDataString", client, StringComparison.Ordinal);
         Assert.Contains("FormatGetInfoError", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("BQAAAAd", client, StringComparison.Ordinal);
