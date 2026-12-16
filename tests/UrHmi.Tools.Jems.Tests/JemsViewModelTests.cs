@@ -35,12 +35,13 @@ public sealed class JemsViewModelTests
     }
 
     [Fact]
-    public void Editing_user_and_password_writes_plugin_json_without_wiping_the_url()
+    public void View_model_does_not_write_user_or_password_back_to_json()
     {
         var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
+            var path = JemsConfigStore.ResolvePath(directory);
             using var sut = new JemsViewModel(
                 new FakeHost(),
                 JemsConfiguration.CreateDefault(),
@@ -50,13 +51,7 @@ public sealed class JemsViewModelTests
             sut.User = "edited-user";
             sut.Password = "edited-password";
 
-            var loaded = JemsConfigStore.LoadOrCreate(directory);
-            Assert.Equal("edited-user", loaded.User);
-            Assert.Equal("edited-password", loaded.Password);
-            Assert.Equal(JemsConfiguration.DefaultSignInUrl, loaded.SignInUrl);
-            Assert.Equal(string.Empty, sut.Answer);
-            var json = File.ReadAllText(JemsConfigStore.ResolvePath(directory));
-            Assert.DoesNotContain("token", json, StringComparison.OrdinalIgnoreCase);
+            Assert.False(File.Exists(path));
         }
         finally
         {
@@ -65,7 +60,7 @@ public sealed class JemsViewModelTests
     }
 
     [Fact]
-    public async Task Log_in_reads_an_edited_sign_in_url_from_json()
+    public async Task Log_in_reloads_user_password_and_url_from_json()
     {
         var previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
@@ -81,11 +76,15 @@ public sealed class JemsViewModelTests
                 directory);
 
             JemsConfigStore.Save(
-                new JemsConfiguration(string.Empty, string.Empty, "https://jems.example.test/api/user/signin"),
+                new JemsConfiguration("json-user", "json-password", "https://jems.example.test/api/user/signin"),
                 JemsConfigStore.ResolvePath(directory));
 
             await sut.LogInCommand.ExecuteAsync(null);
 
+            Assert.Equal("json-user", sut.User);
+            Assert.Equal("json-password", sut.Password);
+            Assert.Equal("json-user", auth.LastUser);
+            Assert.Equal("json-password", auth.LastPassword);
             Assert.Equal("https://jems.example.test/api/user/signin", auth.LastSignInUrl);
         }
         finally

@@ -11,7 +11,6 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
     private readonly string _configPath;
     private readonly SynchronizationContext? _ui;
     private int _disposed;
-    private bool _ready;
     private string _signInUrl;
 
     public JemsViewModel(
@@ -29,7 +28,6 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
         _user = loaded.User;
         _password = loaded.Password;
         _signInUrl = loaded.SignInUrl;
-        _ready = true;
     }
 
     [ObservableProperty]
@@ -53,8 +51,7 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
         IsBusy = true;
         try
         {
-            RefreshSignInUrl();
-            Persist();
+            ReloadFromJson();
             var body = await _auth.SignInAsync(User, Password, _signInUrl).ConfigureAwait(false);
             Post(() => Answer = body ?? string.Empty);
         }
@@ -70,36 +67,20 @@ public sealed partial class JemsViewModel : ObservableObject, IDisposable
 
     private bool CanLogIn() => !IsBusy;
 
-    partial void OnUserChanged(string value)
+    private void ReloadFromJson()
     {
-        if (_ready)
+        if (!File.Exists(_configPath))
         {
-            Persist();
+            return;
         }
-    }
 
-    partial void OnPasswordChanged(string value)
-    {
-        if (_ready)
-        {
-            Persist();
-        }
-    }
-
-    private void RefreshSignInUrl()
-    {
         var latest = JemsConfigStore.LoadOrCreate(_configDirectory);
+        User = latest.User;
+        Password = latest.Password;
         if (JemsConfiguration.IsValidSignInUrl(latest.SignInUrl))
         {
             _signInUrl = latest.SignInUrl;
         }
-    }
-
-    private void Persist()
-    {
-        JemsConfigStore.Save(
-            new JemsConfiguration(User ?? string.Empty, Password ?? string.Empty, _signInUrl),
-            _configPath);
     }
 
     private void Post(Action action)

@@ -7,15 +7,15 @@
       <ColumnDefinition Width="16" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
-    <StackPanel>
+    <StackPanel x:Name="Credentials">
       <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="User" />
       <TextBox Style="{DynamicResource SettingFieldStyle}"
-               IsReadOnly="False"
-               Text="{Binding User, UpdateSourceTrigger=LostFocus}" />
+               IsReadOnly="True"
+               Text="{Binding User, Mode=OneWay}" />
       <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Password" />
       <TextBox Style="{DynamicResource SettingFieldStyle}"
-               IsReadOnly="False"
-               Text="{Binding Password, UpdateSourceTrigger=LostFocus}" />
+               IsReadOnly="True"
+               Text="{Binding Password, Mode=OneWay}" />
       <Button Style="{DynamicResource SettingButtonStyle}"
               Margin="0,12,0,0"
               Content="Log In"
@@ -23,10 +23,10 @@
     </StackPanel>
     <TextBox Grid.Column="2"
              Style="{DynamicResource SettingFieldStyle}"
-             MinHeight="200"
+             Height="{Binding ActualHeight, ElementName=Credentials}"
              AcceptsReturn="True"
              TextWrapping="Wrap"
-             VerticalAlignment="Stretch"
+             VerticalAlignment="Top"
              HorizontalAlignment="Stretch"
              VerticalScrollBarVisibility="Auto"
              FontFamily="Consolas"

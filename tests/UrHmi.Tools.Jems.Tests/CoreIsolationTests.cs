@@ -26,6 +26,8 @@ public sealed class CoreIsolationTests
         var hmiJson = File.ReadAllText(Path.Combine(root, "src", "UrHmi.App", "hmi.json"));
         var domainConfig = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Configuration", "HmiConfiguration.cs"));
         var client = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "HttpJemsAuthClient.cs"));
+        var viewModel = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "JemsViewModel.cs"));
+        var xaml = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "Views", "JemsPluginView.xaml"));
 
         using var document = JsonDocument.Parse(pluginJson);
         Assert.Equal(string.Empty, document.RootElement.GetProperty("user").GetString());
@@ -42,6 +44,13 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("jems-stub-token", client, StringComparison.Ordinal);
         Assert.DoesNotContain("ServerCertificateCustomValidationCallback", client, StringComparison.Ordinal);
         Assert.DoesNotContain("DangerousAcceptAnyServerCertificateValidator", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("ILogger", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("LogInformation", viewModel, StringComparison.Ordinal);
+        Assert.DoesNotContain("LogWarning", viewModel, StringComparison.Ordinal);
+        Assert.DoesNotContain("JemsConfigStore.Save", viewModel, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsReadOnly=\"False\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("ActualHeight", xaml, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "StubJemsAuthClient.cs")));
     }
 
