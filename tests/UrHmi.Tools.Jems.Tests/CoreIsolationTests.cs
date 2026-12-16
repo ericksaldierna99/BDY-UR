@@ -19,27 +19,30 @@ public sealed class CoreIsolationTests
     }
 
     [Fact]
-    public void Credentials_live_in_plugin_json_as_empty_placeholders()
+    public void Credentials_are_empty_placeholders_and_sign_in_url_lives_in_plugin_json()
     {
         var root = FindRepoRoot();
         var pluginJson = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "jems.json"));
         var hmiJson = File.ReadAllText(Path.Combine(root, "src", "UrHmi.App", "hmi.json"));
         var domainConfig = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Configuration", "HmiConfiguration.cs"));
-        var stub = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "StubJemsAuthClient.cs"));
+        var client = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "HttpJemsAuthClient.cs"));
 
         using var document = JsonDocument.Parse(pluginJson);
         Assert.Equal(string.Empty, document.RootElement.GetProperty("user").GetString());
         Assert.Equal(string.Empty, document.RootElement.GetProperty("password").GetString());
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/user/signin",
+            document.RootElement.GetProperty("signInUrl").GetString());
         Assert.False(document.RootElement.TryGetProperty("token", out _));
-        Assert.False(document.RootElement.TryGetProperty("baseUrl", out _));
-        Assert.DoesNotContain("http://", pluginJson, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("https://", pluginJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("jems-stub-token", pluginJson, StringComparison.Ordinal);
         Assert.DoesNotContain("password", hmiJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("signInUrl", hmiJson, StringComparison.Ordinal);
         Assert.Contains("\"jems\"", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("Jems", domainConfig, StringComparison.Ordinal);
-        Assert.DoesNotContain("http://", stub, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("https://", stub, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("jems-stub-token", stub, StringComparison.Ordinal);
+        Assert.DoesNotContain("jems-stub-token", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("ServerCertificateCustomValidationCallback", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("DangerousAcceptAnyServerCertificateValidator", client, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "StubJemsAuthClient.cs")));
     }
 
     [Fact]

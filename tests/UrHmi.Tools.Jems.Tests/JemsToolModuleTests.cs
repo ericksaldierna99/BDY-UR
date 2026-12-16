@@ -29,7 +29,7 @@ public sealed class JemsToolModuleTests
 
         Assert.Equal(string.Empty, vm.User);
         Assert.Equal(string.Empty, vm.Password);
-        Assert.Equal(string.Empty, vm.LoginToken);
+        Assert.Equal(string.Empty, vm.Answer);
     }
 }
 

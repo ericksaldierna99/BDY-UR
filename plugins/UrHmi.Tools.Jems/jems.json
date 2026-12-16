@@ -1,4 +1,5 @@
 {
   "user": "",
-  "password": ""
+  "password": "",
+  "signInUrl": "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/user/signin"
 }
