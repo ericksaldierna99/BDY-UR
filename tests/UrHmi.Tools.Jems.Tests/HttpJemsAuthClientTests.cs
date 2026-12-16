@@ -194,11 +194,77 @@ public sealed class HttpJemsAuthClientTests
     }
 
     [Fact]
-    public void Production_handler_does_not_strip_the_usertoken_cookie_header()
+    public void UserToken_cookie_is_named_usertoken_on_jems_host_and_root_path()
     {
-        var handler = new HttpClientHandler { UseCookies = true };
+        var uri = new Uri(JemsConfiguration.DefaultGetWipUrl);
+        const string body = "signin-response-body-not-a-real-token";
+        var cookie = HttpJemsAuthClient.CreateUserTokenCookie(uri, body);
+
+        Assert.Equal("UserToken", cookie.Name);
+        Assert.Equal(body, cookie.Value);
+        Assert.Equal("/", cookie.Path);
+        Assert.Equal("stp012-stg.jemsms.corp.jabil.org", cookie.Domain.TrimStart('.'));
+    }
+
+    [Fact]
+    public async Task GetWip_stores_usertoken_cookie_for_the_jems_host()
+    {
+        var handler = new CallbackHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            }));
+
         using var client = new HttpJemsAuthClient(handler);
-        Assert.False(handler.UseCookies);
+        const string first = "signin-body-one";
+        const string second = "signin-body-two";
+        await client.GetWipInformationAsync(JemsConfiguration.DefaultGetWipUrl, "SN", first);
+
+        var uri = new Uri("https://stp012-stg.jemsms.corp.jabil.org/");
+        var cookie = Assert.Single(client.Cookies.GetCookies(uri).Cast<Cookie>(), c => !c.Expired);
+        Assert.Equal("UserToken", cookie.Name);
+        Assert.Equal(first, cookie.Value);
+        Assert.Equal("/", cookie.Path);
+        Assert.Equal("stp012-stg.jemsms.corp.jabil.org", cookie.Domain.TrimStart('.'));
+
+        await client.GetWipInformationAsync(JemsConfiguration.DefaultGetWipUrl, "SN", second);
+        var updated = Assert.Single(client.Cookies.GetCookies(uri).Cast<Cookie>(), c => !c.Expired);
+        Assert.Equal("UserToken", updated.Name);
+        Assert.Equal(second, updated.Value);
+        Assert.DoesNotContain(first, updated.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SignIn_does_not_send_or_keep_a_usertoken_cookie()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("signin-body-one", Encoding.UTF8, "text/plain")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        client.SetUserTokenCookie(new Uri(JemsConfiguration.DefaultSignInUrl), "leftover");
+        await client.SignInAsync("u", "p", JemsConfiguration.DefaultSignInUrl);
+
+        Assert.False(seen!.Headers.Contains("Cookie"));
+        var leftover = client.Cookies.GetCookies(new Uri(JemsConfiguration.DefaultSignInUrl))
+            .Cast<Cookie>()
+            .Where(c => string.Equals(c.Name, "UserToken", StringComparison.Ordinal) && !c.Expired);
+        Assert.Empty(leftover);
+    }
+
+    [Fact]
+    public void Production_handler_uses_cookie_container()
+    {
+        var handler = new HttpClientHandler { UseCookies = false };
+        using var client = new HttpJemsAuthClient(handler);
+        Assert.True(handler.UseCookies);
+        Assert.Same(client.Cookies, handler.CookieContainer);
     }
 
     private static string? CookieHeader(HttpRequestMessage request) =>
