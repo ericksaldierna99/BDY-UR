@@ -10,8 +10,8 @@ public interface IJemsAuthClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// GET GetWipInformationBySerialNumber with Cookie UserToken=&lt;Sign In response body&gt;.
-    /// Does not use HTTP Basic Auth.
+    /// GET GetWipInformationBySerialNumber with cookie name UserToken (path /, domain = host).
+    /// Value is the Sign In body, URI-encoded so CookieContainer accepts it. No HTTP Basic Auth.
     /// </summary>
     Task<JemsHttpResult> GetWipInformationAsync(
         string getWipUrl,

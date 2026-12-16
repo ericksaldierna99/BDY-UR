@@ -81,7 +81,7 @@ public sealed class HttpJemsAuthClientTests
         Assert.NotNull(seen);
         Assert.Equal(HttpMethod.Get, seen!.Method);
         Assert.Null(seen.Headers.Authorization);
-        Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
+        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), CookieHeader(seen));
         Assert.StartsWith("UserToken=", CookieHeader(seen), StringComparison.Ordinal);
         Assert.Equal(
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN-100",
@@ -111,7 +111,7 @@ public sealed class HttpJemsAuthClientTests
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN%201%2F2",
             RequestUrl(seen!));
         Assert.Null(seen!.Headers.Authorization);
-        Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
+        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), CookieHeader(seen));
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class HttpJemsAuthClientTests
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=S40726-07A02121C-AA",
             RequestUrl(seen!));
         Assert.Null(seen!.Headers.Authorization);
-        Assert.Equal("UserToken=" + SignInBody, CookieHeader(seen));
+        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), CookieHeader(seen));
     }
 
     [Fact]
@@ -186,11 +186,54 @@ public sealed class HttpJemsAuthClientTests
     }
 
     [Fact]
-    public void ToCookieValue_strips_crlf_and_keeps_the_signin_body()
+    public void ToCookieValue_encodes_comma_semicolon_and_strips_crlf()
     {
-        Assert.Equal("""{"token":"session-from-signin"}""", HttpJemsAuthClient.ToCookieValue(SignInBody + "\r\n"));
-        Assert.Equal("UserToken=" + SignInBody, HttpJemsAuthClient.FormatUserTokenCookie(SignInBody));
-        Assert.StartsWith("UserToken=", HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), StringComparison.Ordinal);
+        const string raw = "abc,def;ghi=jkl%3D";
+        const string host = "stp012-stg.jemsms.corp.jabil.org";
+        var rejected = new CookieContainer();
+        Assert.Throws<CookieException>(() =>
+            rejected.Add(new Cookie("UserToken", raw, "/", host)));
+        var encoded = HttpJemsAuthClient.ToCookieValue(raw + "\r\n");
+        Assert.Equal(Uri.EscapeDataString(raw), encoded);
+        Assert.DoesNotContain(",", encoded, StringComparison.Ordinal);
+        Assert.DoesNotContain(";", encoded, StringComparison.Ordinal);
+        var accepted = new CookieContainer();
+        accepted.Add(new Cookie("UserToken", encoded, "/", host));
+        var stored = Assert.Single(accepted.GetCookies(new Uri("https://" + host + "/")).Cast<Cookie>());
+        Assert.Equal(encoded, stored.Value);
+        Assert.StartsWith("UserToken=", HttpJemsAuthClient.FormatUserTokenCookie(raw), StringComparison.Ordinal);
+        Assert.Equal("UserToken=" + encoded, HttpJemsAuthClient.FormatUserTokenCookie(raw));
+    }
+
+    [Fact]
+    public async Task GetWip_accepts_signin_body_with_comma_and_semicolon()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        const string raw = "abc,def;ghi=jkl%3D";
+        await client.GetWipInformationAsync(JemsConfiguration.DefaultGetWipUrl, "SN", raw);
+
+        var cookie = HttpJemsAuthClient.CreateUserTokenCookie(new Uri(JemsConfiguration.DefaultGetWipUrl), raw);
+        Assert.Equal("UserToken", cookie.Name);
+        Assert.Equal("/", cookie.Path);
+        Assert.Equal("stp012-stg.jemsms.corp.jabil.org", cookie.Domain.TrimStart('.'));
+        Assert.Equal(Uri.EscapeDataString(raw), cookie.Value);
+        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(raw), CookieHeader(seen!));
+        Assert.Null(seen!.Headers.Authorization);
+        var stored = Assert.Single(
+            client.Cookies.GetCookies(new Uri("https://stp012-stg.jemsms.corp.jabil.org/")).Cast<Cookie>(),
+            c => !c.Expired);
+        Assert.Equal("UserToken", stored.Name);
+        Assert.Equal(Uri.EscapeDataString(raw), stored.Value);
     }
 
     [Fact]

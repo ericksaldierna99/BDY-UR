@@ -1,3 +1,4 @@
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Tools.Abstractions;
@@ -165,11 +166,40 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         }
         catch (Exception ex)
         {
-            SetGetInfoAnswer(ex.Message + Environment.NewLine + url);
+            SetGetInfoAnswer(FormatGetInfoError(ex, url));
         }
     }
 
     private bool CanLogIn() => !IsBusy;
+
+    /// <summary>Never put the UserToken value in the Get-info box.</summary>
+    internal static string FormatGetInfoError(Exception ex, string url)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        if (IsCookieDump(ex))
+        {
+            return "The UserToken cookie could not be sent." + Environment.NewLine + url;
+        }
+
+        return ex.Message + Environment.NewLine + url;
+    }
+
+    private static bool IsCookieDump(Exception ex)
+    {
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is CookieException || LooksLikeCookieDump(current.Message))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool LooksLikeCookieDump(string message) =>
+        message.Contains("UserToken=", StringComparison.Ordinal)
+        || message.Contains("part of the cookie is invalid", StringComparison.OrdinalIgnoreCase);
 
     private void SetGetInfoAnswer(string text)
     {

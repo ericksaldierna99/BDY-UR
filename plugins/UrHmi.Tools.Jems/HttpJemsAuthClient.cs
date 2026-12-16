@@ -137,7 +137,8 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
 
     /// <summary>
     /// Cookie name is exactly UserToken, path /, domain is the JEMS request host
-    /// (stp012-stg.jemsms.corp.jabil.org for the cell getWipUrl). Value is the Sign In body.
+    /// (stp012-stg.jemsms.corp.jabil.org for the cell getWipUrl). Value is the Sign In body,
+    /// Uri.EscapeDataString-encoded so CookieContainer accepts commas, semicolons, and quotes.
     /// </summary>
     internal static Cookie CreateUserTokenCookie(Uri requestUri, string signInBody)
     {
@@ -149,12 +150,15 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
             requestUri.Host);
     }
 
-    /// <summary>Cookie header cannot carry CR/LF. The Sign In body is otherwise used as-is (not logged).</summary>
+    /// <summary>
+    /// Strip CR/LF then EscapeDataString so Cookie.Value is legal. Do not log the input.
+    /// </summary>
     internal static string ToCookieValue(string signInBody)
     {
         ArgumentNullException.ThrowIfNull(signInBody);
-        return signInBody.Replace("\r", string.Empty, StringComparison.Ordinal)
+        var trimmed = signInBody.Replace("\r", string.Empty, StringComparison.Ordinal)
             .Replace("\n", string.Empty, StringComparison.Ordinal);
+        return Uri.EscapeDataString(trimmed);
     }
 
     internal static string FormatUserTokenCookie(string signInBody) =>

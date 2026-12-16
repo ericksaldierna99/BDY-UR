@@ -1,3 +1,4 @@
+using System.Net;
 using UrHmi.Tools.Jems;
 
 namespace UrHmi.Tools.Jems.Tests;
@@ -323,6 +324,54 @@ public sealed class JemsViewModelTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public void FormatGetInfoError_hides_cookie_value_and_keeps_the_url()
+    {
+        const string secret = "abc,def;ghi=not-a-real-token";
+        const string url =
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=SN";
+        var dump = CookieThrowingAuthClient.CookieExceptionFor(secret);
+
+        var text = JemsViewModel.FormatGetInfoError(dump, url);
+
+        Assert.Equal("The UserToken cookie could not be sent." + Environment.NewLine + url, text);
+        Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("not-a-real-token", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("UserToken=" + secret, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetInfo_error_does_not_dump_the_usertoken_value()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            const string secret = "abc,def;UserToken=not-a-real-token";
+            var auth = new CookieThrowingAuthClient(secret);
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            await sut.RunGetInfoAsync("SN");
+
+            Assert.Contains("The UserToken cookie could not be sent.", sut.GetInfoAnswer, StringComparison.Ordinal);
+            Assert.Contains("SerialNumber=SN", sut.GetInfoAnswer, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, sut.GetInfoAnswer, StringComparison.Ordinal);
+            Assert.DoesNotContain("not-a-real-token", sut.GetInfoAnswer, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }
 
 internal sealed class RecordingAuthClient : IJemsAuthClient
@@ -384,5 +433,40 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         LastGetWipUser = null;
         LastGetWipPassword = null;
         return Task.FromResult(_getWip);
+    }
+}
+
+internal sealed class CookieThrowingAuthClient : IJemsAuthClient
+{
+    private readonly string _secret;
+
+    public CookieThrowingAuthClient(string secret) => _secret = secret;
+
+    public Task<JemsHttpResult> SignInAsync(
+        string user,
+        string password,
+        string signInUrl,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new JemsHttpResult(200, "ok"));
+
+    public Task<JemsHttpResult> GetWipInformationAsync(
+        string getWipUrl,
+        string serialNumber,
+        string userToken,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<JemsHttpResult>(CookieExceptionFor(_secret));
+
+    internal static CookieException CookieExceptionFor(string value)
+    {
+        try
+        {
+            new CookieContainer().Add(new Cookie("UserToken", value, "/", "stp012-stg.jemsms.corp.jabil.org"));
+        }
+        catch (CookieException ex)
+        {
+            return ex;
+        }
+
+        throw new InvalidOperationException("CookieContainer accepted a value that should be invalid.");
     }
 }
