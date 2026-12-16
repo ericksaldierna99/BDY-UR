@@ -56,10 +56,24 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("LogInformation", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("LogWarning", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("JemsConfigStore.Save", viewModel, StringComparison.Ordinal);
-        Assert.DoesNotContain("IsReadOnly=\"False\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("IsReadOnly=\"True\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding User, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding Password, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Binding User, Mode=TwoWay", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Binding Password, Mode=TwoWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding TestSn, Mode=TwoWay", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Binding TestSn, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("IsReadOnly=\"False\"", xaml, StringComparison.Ordinal);
+        var snBox = xaml.Substring(
+            xaml.IndexOf("Text=\"SN\"", StringComparison.Ordinal),
+            xaml.IndexOf("Content=\"Get info\"", StringComparison.Ordinal) - xaml.IndexOf("Text=\"SN\"", StringComparison.Ordinal));
+        Assert.Contains("IsReadOnly=\"False\"", snBox, StringComparison.Ordinal);
+        Assert.Contains("Binding TestSn, Mode=TwoWay", snBox, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsReadOnly=\"True\"", snBox, StringComparison.Ordinal);
+        var userBox = xaml[..xaml.IndexOf("Text=\"SN\"", StringComparison.Ordinal)];
+        Assert.Contains("Binding User, Mode=OneWay", userBox, StringComparison.Ordinal);
+        Assert.Contains("Binding Password, Mode=OneWay", userBox, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsReadOnly=\"False\"", userBox, StringComparison.Ordinal);
         Assert.Contains("Content=\"Get info\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
