@@ -5,6 +5,7 @@
     <TextBlock Style="{DynamicResource BodyTextStyle}"
                VerticalAlignment="Top"
                Text="{Binding EmptyMessage}" />
-    <ContentControl Content="{Binding ActiveToolView}" />
+    <ContentControl VerticalAlignment="Top"
+                    Content="{Binding ActiveToolView}" />
   </Grid>
 </UserControl>

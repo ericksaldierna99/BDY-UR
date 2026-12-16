@@ -1,13 +1,17 @@
 <UserControl x:Class="UrHmi.Tools.Jems.Ui.Views.JemsPluginView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             VerticalAlignment="Top">
+  <Grid VerticalAlignment="Top">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="260" />
       <ColumnDefinition Width="16" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
-    <StackPanel x:Name="Credentials">
+    <StackPanel Grid.Column="0" VerticalAlignment="Top">
       <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="User" />
       <TextBox Style="{DynamicResource SettingFieldStyle}"
                IsReadOnly="True"
@@ -23,10 +27,9 @@
     </StackPanel>
     <TextBox Grid.Column="2"
              Style="{DynamicResource SettingFieldStyle}"
-             Height="{Binding ActualHeight, ElementName=Credentials}"
              AcceptsReturn="True"
              TextWrapping="Wrap"
-             VerticalAlignment="Top"
+             VerticalAlignment="Stretch"
              HorizontalAlignment="Stretch"
              VerticalScrollBarVisibility="Auto"
              FontFamily="Consolas"
