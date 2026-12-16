@@ -1,0 +1,70 @@
+using System.Text.Json;
+
+namespace UrHmi.Tools.Jems.Tests;
+
+public sealed class CoreIsolationTests
+{
+    [Fact]
+    public void Core_projects_do_not_reference_the_jems_plugin()
+    {
+        var root = FindRepoRoot();
+        var coreProjects = Directory.GetFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories);
+        Assert.NotEmpty(coreProjects);
+
+        foreach (var project in coreProjects)
+        {
+            var text = File.ReadAllText(project);
+            Assert.DoesNotContain("UrHmi.Tools.Jems", text);
+        }
+    }
+
+    [Fact]
+    public void Credentials_live_in_plugin_json_as_empty_placeholders()
+    {
+        var root = FindRepoRoot();
+        var pluginJson = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "jems.json"));
+        var hmiJson = File.ReadAllText(Path.Combine(root, "src", "UrHmi.App", "hmi.json"));
+        var domainConfig = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Configuration", "HmiConfiguration.cs"));
+        var stub = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "StubJemsAuthClient.cs"));
+
+        using var document = JsonDocument.Parse(pluginJson);
+        Assert.Equal(string.Empty, document.RootElement.GetProperty("user").GetString());
+        Assert.Equal(string.Empty, document.RootElement.GetProperty("password").GetString());
+        Assert.False(document.RootElement.TryGetProperty("token", out _));
+        Assert.False(document.RootElement.TryGetProperty("baseUrl", out _));
+        Assert.DoesNotContain("http://", pluginJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", pluginJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("password", hmiJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"jems\"", hmiJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Jems", domainConfig, StringComparison.Ordinal);
+        Assert.DoesNotContain("http://", stub, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", stub, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("jems-stub-token", stub, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plugin_lives_outside_src()
+    {
+        var root = FindRepoRoot();
+        Assert.True(File.Exists(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "UrHmi.Tools.Jems.csproj")));
+        Assert.True(File.Exists(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "UrHmi.Tools.Jems.Ui.csproj")));
+        Assert.False(File.Exists(Path.Combine(root, "src", "UrHmi.Tools.Jems", "UrHmi.Tools.Jems.csproj")));
+        Assert.False(Directory.Exists(Path.Combine(root, "src", "UrHmi.Tools.Jems.Ui")));
+    }
+
+    private static string FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "UrHmi.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate UrHmi.slnx from " + AppContext.BaseDirectory);
+    }
+}

@@ -1,0 +1,143 @@
+using System.Text.Json;
+using UrHmi.Domain.Configuration;
+
+namespace UrHmi.Tools.Jems;
+
+public sealed class JemsConfigStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true
+    };
+
+    public static string ResolvePath(string? directory = null)
+    {
+        var dir = directory
+            ?? Path.GetDirectoryName(typeof(JemsConfigStore).Assembly.Location)
+            ?? AppContext.BaseDirectory;
+        return Path.Combine(dir, JemsConfiguration.FileName);
+    }
+
+    public static JemsConfiguration LoadOrCreate(string? directory = null)
+    {
+        var path = ResolvePath(directory);
+        if (!File.Exists(path))
+        {
+            var created = JemsConfiguration.CreateDefault();
+            Save(created, path);
+            return created;
+        }
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var document = JsonDocument.Parse(stream);
+            if (ContainsRejectedSensitiveProperty(document.RootElement, out _))
+            {
+                return JemsConfiguration.CreateDefault();
+            }
+
+            var loaded = document.RootElement.Deserialize<Document>(JsonOptions);
+            return loaded?.ToDomain() ?? JemsConfiguration.CreateDefault();
+        }
+        catch (JsonException)
+        {
+            return JemsConfiguration.CreateDefault();
+        }
+    }
+
+    public static void Save(JemsConfiguration configuration, string path)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var json = JsonSerializer.Serialize(Document.FromDomain(configuration), JsonOptions);
+        using (var probe = JsonDocument.Parse(json))
+        {
+            if (ContainsRejectedSensitiveProperty(probe.RootElement, out var sensitiveName))
+            {
+                throw new InvalidOperationException(
+                    $"Refusing to persist JEMS configuration because it contains sensitive key '{sensitiveName}'.");
+            }
+        }
+
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, json);
+        File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// <c>password</c> is the login placeholder for this plugin (empty in the committed file).
+    /// Other secret names such as token, apikey, and secret still reject the file.
+    /// </summary>
+    internal static bool ContainsRejectedSensitiveProperty(JsonElement element, out string? name)
+    {
+        name = null;
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (IsRejectedSensitive(property.Name))
+                    {
+                        name = property.Name;
+                        return true;
+                    }
+
+                    if (ContainsRejectedSensitiveProperty(property.Value, out name))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    if (ContainsRejectedSensitiveProperty(item, out name))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsRejectedSensitive(string propertyName)
+    {
+        if (string.Equals(propertyName, "password", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return SensitiveConfigurationKeys.IsSensitive(propertyName);
+    }
+
+    private sealed class Document
+    {
+        public string? User { get; init; }
+
+        public string? Password { get; init; }
+
+        public JemsConfiguration ToDomain() =>
+            new(User ?? string.Empty, Password ?? string.Empty);
+
+        public static Document FromDomain(JemsConfiguration configuration) =>
+            new()
+            {
+                User = configuration.User ?? string.Empty,
+                Password = configuration.Password ?? string.Empty
+            };
+    }
+}

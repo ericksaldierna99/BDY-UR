@@ -42,7 +42,8 @@
     "selectedId": "screwdriver",
     "enabled": [
       "screwdriver",
-      "dataman"
+      "dataman",
+      "jems"
     ]
   },
   "ui": {
