@@ -104,5 +104,65 @@
                IsReadOnly="True"
                Text="{Binding StartWipAnswer, Mode=OneWay}" />
     </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="CompleteWipLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Content="Complete Wip"
+                Command="{Binding CompleteWipCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               Height="{Binding ActualHeight, ElementName=CompleteWipLeft}"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding CompleteWipAnswer, Mode=OneWay}" />
+    </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="AbortWipLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Content="Abort Wip"
+                Command="{Binding AbortWipCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               Height="{Binding ActualHeight, ElementName=AbortWipLeft}"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding AbortWipAnswer, Mode=OneWay}" />
+    </Grid>
   </StackPanel>
 </UserControl>

@@ -255,7 +255,7 @@ public sealed class JemsViewModelTests
     }
 
     [Fact]
-    public void StartWip_is_enabled_and_does_not_call_jems()
+    public void Wip_placeholder_commands_are_enabled_and_do_not_call_jems()
     {
         var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -270,8 +270,14 @@ public sealed class JemsViewModelTests
 
             Assert.True(sut.StartWipCommand.CanExecute(null));
             sut.StartWipCommand.Execute(null);
+            Assert.True(sut.CompleteWipCommand.CanExecute(null));
+            sut.CompleteWipCommand.Execute(null);
+            Assert.True(sut.AbortWipCommand.CanExecute(null));
+            sut.AbortWipCommand.Execute(null);
 
             Assert.Equal(string.Empty, sut.StartWipAnswer);
+            Assert.Equal(string.Empty, sut.CompleteWipAnswer);
+            Assert.Equal(string.Empty, sut.AbortWipAnswer);
             Assert.Equal(0, auth.GetWipCalls);
             Assert.Null(auth.LastSignInUrl);
             Assert.Null(auth.LastGetWipUrl);
