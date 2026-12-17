@@ -345,12 +345,15 @@ public sealed class JemsViewModelTests
 
             Assert.True(sut.StartWipCommand.CanExecute(null));
             sut.StartWipCommand.Execute(null);
+            Assert.True(sut.AutoAssembleWipCommand.CanExecute(null));
+            sut.AutoAssembleWipCommand.Execute(null);
             Assert.True(sut.CompleteWipCommand.CanExecute(null));
             sut.CompleteWipCommand.Execute(null);
             Assert.True(sut.AbortWipCommand.CanExecute(null));
             sut.AbortWipCommand.Execute(null);
 
             Assert.Equal(string.Empty, sut.StartWipAnswer);
+            Assert.Equal(string.Empty, sut.AutoAssembleWipAnswer);
             Assert.Equal(string.Empty, sut.CompleteWipAnswer);
             Assert.Equal(string.Empty, sut.AbortWipAnswer);
             Assert.Equal(0, auth.GetWipCalls);

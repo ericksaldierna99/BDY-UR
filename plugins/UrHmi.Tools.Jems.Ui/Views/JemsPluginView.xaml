@@ -131,6 +131,37 @@
         <ColumnDefinition Width="16" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
+      <StackPanel x:Name="AutoAssembleWipLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Content="Auto Assemble Wip"
+                Command="{Binding AutoAssembleWipCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               MinHeight="72"
+               MaxHeight="72"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding AutoAssembleWipAnswer, Mode=OneWay}" />
+    </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
       <StackPanel x:Name="CompleteWipLeft"
                   Grid.Column="0"
                   VerticalAlignment="Top">

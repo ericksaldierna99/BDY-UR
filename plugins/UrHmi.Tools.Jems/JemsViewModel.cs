@@ -93,6 +93,10 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     [ObservableProperty]
     private string _startWipAnswer = string.Empty;
 
+    /// <summary>Auto Assemble Wip answer box. Empty until Erick provides the API.</summary>
+    [ObservableProperty]
+    private string _autoAssembleWipAnswer = string.Empty;
+
     /// <summary>Complete Wip answer box. Empty until Erick provides the API.</summary>
     [ObservableProperty]
     private string _completeWipAnswer = string.Empty;
@@ -135,6 +139,12 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     /// <summary>UI placeholder. Do not call JEMS until the Start Wip URL is provided.</summary>
     [RelayCommand]
     private void StartWip()
+    {
+    }
+
+    /// <summary>UI placeholder. Do not call JEMS until the Auto Assemble Wip URL is provided.</summary>
+    [RelayCommand]
+    private void AutoAssembleWip()
     {
     }
 

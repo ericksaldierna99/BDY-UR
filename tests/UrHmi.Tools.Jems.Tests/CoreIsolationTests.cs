@@ -117,6 +117,17 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("Click=\"StartWip", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"StartWipLeft\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding StartWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("Content=\"Auto Assemble Wip\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding AutoAssembleWipCommand}\"", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Click=\"AutoAssembleWip", xaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"AutoAssembleWipLeft\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding AutoAssembleWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.True(
+            xaml.IndexOf("Content=\"Start Wip\"", StringComparison.Ordinal)
+            < xaml.IndexOf("Content=\"Auto Assemble Wip\"", StringComparison.Ordinal));
+        Assert.True(
+            xaml.IndexOf("Content=\"Auto Assemble Wip\"", StringComparison.Ordinal)
+            < xaml.IndexOf("Content=\"Complete Wip\"", StringComparison.Ordinal));
         Assert.Contains("Content=\"Complete Wip\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Command=\"{Binding CompleteWipCommand}\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Click=\"CompleteWip", xaml, StringComparison.Ordinal);
@@ -128,17 +139,20 @@ public sealed class CoreIsolationTests
         Assert.Contains("x:Name=\"AbortWipLeft\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding AbortWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         var wipXaml = xaml[xaml.IndexOf("x:Name=\"StartWipLeft\"", StringComparison.Ordinal)..];
-        Assert.Equal(3, CountOccurrences(wipXaml, "MinHeight=\"72\""));
-        Assert.Equal(3, CountOccurrences(wipXaml, "MaxHeight=\"72\""));
+        Assert.Equal(4, CountOccurrences(wipXaml, "MinHeight=\"72\""));
+        Assert.Equal(4, CountOccurrences(wipXaml, "MaxHeight=\"72\""));
         Assert.DoesNotContain("MinHeight", getInfoBox, StringComparison.Ordinal);
         Assert.DoesNotContain("MaxHeight", getInfoBox, StringComparison.Ordinal);
         Assert.DoesNotContain("startWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("completeWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("abortWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("autoAssembleWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("StartWipUrl", viewModel, StringComparison.Ordinal);
+        Assert.DoesNotContain("AutoAssembleWipUrl", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("CompleteWipUrl", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("AbortWipUrl", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("StartWipUrl", client, StringComparison.Ordinal);
+        Assert.DoesNotContain("AutoAssembleWipUrl", client, StringComparison.Ordinal);
         Assert.DoesNotContain("CompleteWipUrl", client, StringComparison.Ordinal);
         Assert.DoesNotContain("AbortWipUrl", client, StringComparison.Ordinal);
         Assert.DoesNotContain("RouteStep", xaml, StringComparison.Ordinal);
