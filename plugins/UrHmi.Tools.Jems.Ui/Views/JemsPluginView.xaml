@@ -47,7 +47,9 @@
         <ColumnDefinition Width="16" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <StackPanel Grid.Column="0" VerticalAlignment="Top">
+      <StackPanel x:Name="GetInfoLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
         <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="SN" />
         <TextBox x:Name="TestSnBox"
                  Style="{DynamicResource SettingFieldStyle}"
@@ -61,11 +63,13 @@
       </StackPanel>
       <TextBox Grid.Column="2"
                Style="{DynamicResource SettingFieldStyle}"
+               Height="{Binding ActualHeight, ElementName=GetInfoLeft}"
                AcceptsReturn="True"
                TextWrapping="Wrap"
-               VerticalAlignment="Stretch"
+               VerticalAlignment="Top"
                HorizontalAlignment="Stretch"
                VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
                FontFamily="Consolas"
                IsReadOnly="True"
                Text="{Binding GetInfoAnswer, Mode=OneWay}" />

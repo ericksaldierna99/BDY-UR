@@ -85,6 +85,11 @@ public sealed class CoreIsolationTests
         Assert.Contains("CommandParameter=\"{Binding Text, ElementName=TestSnBox}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"TestSnBox\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"GetInfoLeft\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Height=\"{Binding ActualHeight, ElementName=GetInfoLeft}\"", xaml, StringComparison.Ordinal);
+        var getInfoBox = xaml[xaml.IndexOf("x:Name=\"GetInfoLeft\"", StringComparison.Ordinal)..];
+        Assert.Contains("VerticalScrollBarVisibility=\"Auto\"", getInfoBox, StringComparison.Ordinal);
+        Assert.Contains("HorizontalScrollBarVisibility=\"Auto\"", getInfoBox, StringComparison.Ordinal);
         Assert.DoesNotContain("RouteStep", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("InQueueRouteStepName", xaml, StringComparison.Ordinal);
         Assert.Contains("MessageBox.Show(message)", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "MessageBoxJemsPrompt.cs")), StringComparison.Ordinal);
@@ -103,8 +108,9 @@ public sealed class CoreIsolationTests
         Assert.Contains("Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Height=\"Auto\"", xaml, StringComparison.Ordinal);
         Assert.Contains("VerticalAlignment=\"Top\"", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("ActualHeight", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("MinHeight", xaml, StringComparison.Ordinal);
+        var signInXaml = xaml[..xaml.IndexOf("Text=\"SN\"", StringComparison.Ordinal)];
+        Assert.DoesNotContain("ActualHeight", signInXaml, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "StubJemsAuthClient.cs")));
     }
 
