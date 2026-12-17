@@ -20,6 +20,7 @@
         <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Password" />
         <TextBox Style="{DynamicResource SettingFieldStyle}"
                  IsReadOnly="True"
+                 PasswordChar="*"
                  Text="{Binding Password, Mode=OneWay}" />
         <Button Style="{DynamicResource SettingButtonStyle}"
                 Margin="0,12,0,0"
