@@ -96,20 +96,22 @@ public sealed class CoreIsolationTests
         Assert.Contains("Command=\"{Binding StartWipCommand}\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Click=\"StartWip", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"StartWipLeft\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Height=\"{Binding ActualHeight, ElementName=StartWipLeft}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding StartWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"Complete Wip\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Command=\"{Binding CompleteWipCommand}\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Click=\"CompleteWip", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"CompleteWipLeft\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Height=\"{Binding ActualHeight, ElementName=CompleteWipLeft}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding CompleteWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"Abort Wip\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Command=\"{Binding AbortWipCommand}\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Click=\"AbortWip", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"AbortWipLeft\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Height=\"{Binding ActualHeight, ElementName=AbortWipLeft}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding AbortWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        var wipXaml = xaml[xaml.IndexOf("x:Name=\"StartWipLeft\"", StringComparison.Ordinal)..];
+        Assert.Equal(3, CountOccurrences(wipXaml, "MinHeight=\"72\""));
+        Assert.Equal(3, CountOccurrences(wipXaml, "MaxHeight=\"72\""));
+        Assert.DoesNotContain("MinHeight", getInfoBox, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaxHeight", getInfoBox, StringComparison.Ordinal);
         Assert.DoesNotContain("startWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("completeWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("abortWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
@@ -137,9 +139,9 @@ public sealed class CoreIsolationTests
         Assert.Contains("Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Height=\"Auto\"", xaml, StringComparison.Ordinal);
         Assert.Contains("VerticalAlignment=\"Top\"", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("MinHeight", xaml, StringComparison.Ordinal);
         var signInXaml = xaml[..xaml.IndexOf("Text=\"SN\"", StringComparison.Ordinal)];
         Assert.DoesNotContain("ActualHeight", signInXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("MinHeight", signInXaml, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "StubJemsAuthClient.cs")));
     }
 
@@ -151,6 +153,19 @@ public sealed class CoreIsolationTests
         Assert.True(File.Exists(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "UrHmi.Tools.Jems.Ui.csproj")));
         Assert.False(File.Exists(Path.Combine(root, "src", "UrHmi.Tools.Jems", "UrHmi.Tools.Jems.csproj")));
         Assert.False(Directory.Exists(Path.Combine(root, "src", "UrHmi.Tools.Jems.Ui")));
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     private static string FindRepoRoot()

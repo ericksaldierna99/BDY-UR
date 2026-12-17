@@ -93,7 +93,8 @@
       </StackPanel>
       <TextBox Grid.Column="2"
                Style="{DynamicResource SettingFieldStyle}"
-               Height="{Binding ActualHeight, ElementName=StartWipLeft}"
+               MinHeight="72"
+               MaxHeight="72"
                AcceptsReturn="True"
                TextWrapping="Wrap"
                VerticalAlignment="Top"
@@ -123,7 +124,8 @@
       </StackPanel>
       <TextBox Grid.Column="2"
                Style="{DynamicResource SettingFieldStyle}"
-               Height="{Binding ActualHeight, ElementName=CompleteWipLeft}"
+               MinHeight="72"
+               MaxHeight="72"
                AcceptsReturn="True"
                TextWrapping="Wrap"
                VerticalAlignment="Top"
@@ -153,7 +155,8 @@
       </StackPanel>
       <TextBox Grid.Column="2"
                Style="{DynamicResource SettingFieldStyle}"
-               Height="{Binding ActualHeight, ElementName=AbortWipLeft}"
+               MinHeight="72"
+               MaxHeight="72"
                AcceptsReturn="True"
                TextWrapping="Wrap"
                VerticalAlignment="Top"
