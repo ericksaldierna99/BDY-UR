@@ -55,4 +55,17 @@ internal sealed class NullJemsAuthClient : IJemsAuthClient
         _ = userToken;
         return Task.FromResult(new JemsHttpResult(0, string.Empty));
     }
+
+    public Task<JemsHttpResult> CompleteWipAsync(
+        string completeWipUrl,
+        string wipId,
+        string userToken,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = completeWipUrl;
+        _ = wipId;
+        _ = userToken;
+        return Task.FromResult(new JemsHttpResult(0, string.Empty));
+    }
 }

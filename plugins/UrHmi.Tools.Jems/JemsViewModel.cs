@@ -35,6 +35,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     private string _getWipUrl;
     private string _startWipUrl;
     private string _autoAssembleWipUrl;
+    private string _completeWipUrl;
     private string _routeStep;
 
     /// <summary>Sign In response body, held in memory only. Never written to jems.json.</summary>
@@ -60,6 +61,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         _getWipUrl = loaded.GetWipUrl;
         _startWipUrl = loaded.StartWipUrl;
         _autoAssembleWipUrl = loaded.AutoAssembleWipUrl;
+        _completeWipUrl = loaded.CompleteWipUrl;
         _routeStep = string.IsNullOrWhiteSpace(loaded.RouteStep)
             ? JemsConfiguration.DefaultRouteStep
             : loaded.RouteStep;
@@ -102,7 +104,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     [ObservableProperty]
     private string _autoAssembleWipAnswer = string.Empty;
 
-    /// <summary>Complete Wip answer box. Empty until Erick provides the API.</summary>
+    /// <summary>Complete Wip answer box. Pretty-printed POST response.</summary>
     [ObservableProperty]
     private string _completeWipAnswer = string.Empty;
 
@@ -127,6 +129,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     internal string StartWipUrl => _startWipUrl;
 
     internal string AutoAssembleWipUrl => _autoAssembleWipUrl;
+
+    internal string CompleteWipUrl => _completeWipUrl;
 
     internal string RouteStep => _routeStep;
 
@@ -249,10 +253,56 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         }
     }
 
-    /// <summary>UI placeholder. Do not call JEMS until the Complete Wip URL is provided.</summary>
+    /// <summary>
+    /// Always executable. POST completeWipUrl with WipId from the Get info textbox. Command only.
+    /// </summary>
     [RelayCommand]
-    private void CompleteWip()
+    private async Task CompleteWipAsync()
     {
+        ReloadFromJson();
+        var wipId = (WipId ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(wipId))
+        {
+            SetCompleteWipAnswer(MissingWipIdMessage);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(_userToken))
+        {
+            SetCompleteWipAnswer(MissingUserTokenMessage);
+            return;
+        }
+
+        var url = JemsConfiguration.WithWipId(_completeWipUrl, wipId);
+        try
+        {
+            var result = await _auth
+                .CompleteWipAsync(_completeWipUrl, wipId, _userToken)
+                .ConfigureAwait(false);
+            var body = result.Body ?? string.Empty;
+            if (!result.Succeeded)
+            {
+                SetCompleteWipAnswer(
+                    (string.IsNullOrWhiteSpace(body)
+                        ? $"HTTP {result.StatusCode}: empty response."
+                        : PrettyPrintGetInfoBody(body))
+                    + Environment.NewLine
+                    + url);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                SetCompleteWipAnswer($"HTTP {result.StatusCode}: empty response." + Environment.NewLine + url);
+                return;
+            }
+
+            SetCompleteWipAnswer(PrettyPrintGetInfoBody(body));
+        }
+        catch (Exception ex)
+        {
+            SetCompleteWipAnswer(FormatGetInfoError(ex, url));
+        }
     }
 
     /// <summary>UI placeholder. Do not call JEMS until the Abort Wip URL is provided.</summary>
@@ -530,6 +580,12 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         Post(() => AutoAssembleWipAnswer = text);
     }
 
+    private void SetCompleteWipAnswer(string text)
+    {
+        CompleteWipAnswer = text;
+        Post(() => CompleteWipAnswer = text);
+    }
+
     private void ReloadFromJson()
     {
         if (!File.Exists(_configPath))
@@ -558,6 +614,11 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         if (JemsConfiguration.IsValidAutoAssembleWipUrl(latest.AutoAssembleWipUrl))
         {
             _autoAssembleWipUrl = latest.AutoAssembleWipUrl;
+        }
+
+        if (JemsConfiguration.IsValidCompleteWipUrl(latest.CompleteWipUrl))
+        {
+            _completeWipUrl = latest.CompleteWipUrl;
         }
 
         _routeStep = string.IsNullOrWhiteSpace(latest.RouteStep)

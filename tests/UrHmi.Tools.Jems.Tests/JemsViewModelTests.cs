@@ -695,6 +695,189 @@ public sealed class JemsViewModelTests
     }
 
     [Fact]
+    public async Task CompleteWip_shows_error_when_wipid_is_empty_and_does_not_call()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(signIn: new JemsHttpResult(200, "token-body"));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            Assert.True(sut.CompleteWipCommand.CanExecute(null));
+            await sut.CompleteWipCommand.ExecuteAsync(null);
+
+            Assert.Equal(JemsViewModel.MissingWipIdMessage, sut.CompleteWipAnswer);
+            Assert.Equal(0, auth.CompleteWipCalls);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteWip_shows_message_when_usertoken_is_empty()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient();
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            sut.WipId = "7249423";
+            await sut.CompleteWipCommand.ExecuteAsync(null);
+
+            Assert.Equal(JemsViewModel.MissingUserTokenMessage, sut.CompleteWipAnswer);
+            Assert.Equal(0, auth.CompleteWipCalls);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteWip_posts_wipid_cookie_and_pretty_prints()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                completeWip: new JemsHttpResult(200, """{"completed":true}"""));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            sut.WipId = "7249423";
+            await sut.CompleteWipCommand.ExecuteAsync(null);
+
+            Assert.Equal(JemsViewModel.PrettyPrintGetInfoBody("""{"completed":true}"""), sut.CompleteWipAnswer);
+            Assert.Equal(1, auth.CompleteWipCalls);
+            Assert.Equal(JemsConfiguration.DefaultCompleteWipUrl, auth.LastCompleteWipUrl);
+            Assert.Equal("7249423", auth.LastCompleteWipId);
+            Assert.Equal("token-body", auth.LastCompleteWipUserToken);
+            Assert.Equal(0, auth.StartWipCalls);
+            Assert.Equal(0, auth.AutoAssembleWipCalls);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteWip_uses_url_from_json_not_ui()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "tok"),
+                completeWip: new JemsHttpResult(200, "ok"));
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            JemsConfigStore.Save(
+                JemsConfiguration.CreateDefault() with
+                {
+                    SignInUrl = "https://jems.example.test/signin",
+                    CompleteWipUrl = "https://from-json.test/api/Wips/{WipId}/complete"
+                },
+                JemsConfigStore.ResolvePath(directory));
+
+            await sut.LogInCommand.ExecuteAsync(null);
+
+            JemsConfigStore.Save(
+                JemsConfiguration.CreateDefault() with
+                {
+                    SignInUrl = "https://jems.example.test/signin",
+                    CompleteWipUrl = "https://reloaded.test/api/Wips/{WipId}/complete"
+                },
+                JemsConfigStore.ResolvePath(directory));
+
+            sut.WipId = "42";
+            await sut.CompleteWipCommand.ExecuteAsync(null);
+
+            Assert.Equal("ok", sut.CompleteWipAnswer);
+            Assert.Equal("https://reloaded.test/api/Wips/{WipId}/complete", auth.LastCompleteWipUrl);
+            using (var persisted = JsonDocument.Parse(File.ReadAllText(JemsConfigStore.ResolvePath(directory))))
+            {
+                Assert.False(persisted.RootElement.TryGetProperty("wipId", out _));
+                Assert.False(persisted.RootElement.TryGetProperty("WipId", out _));
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteWip_error_does_not_dump_the_usertoken_value()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            const string secret = "abc,def;UserToken=not-a-real-token";
+            var auth = new CookieThrowingAuthClient(secret);
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            sut.WipId = "7249423";
+            await sut.CompleteWipCommand.ExecuteAsync(null);
+
+            Assert.Contains("The UserToken cookie could not be sent.", sut.CompleteWipAnswer, StringComparison.Ordinal);
+            Assert.Contains("/Wips/7249423/complete", sut.CompleteWipAnswer, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, sut.CompleteWipAnswer, StringComparison.Ordinal);
+            Assert.DoesNotContain("not-a-real-token", sut.CompleteWipAnswer, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Remaining_wip_placeholder_commands_are_enabled_and_do_not_call_jems()
     {
         var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
@@ -708,16 +891,14 @@ public sealed class JemsViewModelTests
                 auth,
                 directory);
 
-            Assert.True(sut.CompleteWipCommand.CanExecute(null));
-            sut.CompleteWipCommand.Execute(null);
             Assert.True(sut.AbortWipCommand.CanExecute(null));
             sut.AbortWipCommand.Execute(null);
 
-            Assert.Equal(string.Empty, sut.CompleteWipAnswer);
             Assert.Equal(string.Empty, sut.AbortWipAnswer);
             Assert.Equal(0, auth.GetWipCalls);
             Assert.Equal(0, auth.StartWipCalls);
             Assert.Equal(0, auth.AutoAssembleWipCalls);
+            Assert.Equal(0, auth.CompleteWipCalls);
             Assert.Null(auth.LastSignInUrl);
             Assert.Null(auth.LastGetWipUrl);
         }
@@ -1002,6 +1183,7 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
     private readonly JemsHttpResult _getWip;
     private readonly JemsHttpResult _startWip;
     private readonly JemsHttpResult _autoAssembleWip;
+    private readonly JemsHttpResult _completeWip;
 
     public RecordingAuthClient()
         : this(new JemsHttpResult(200, "recorded-body"))
@@ -1012,12 +1194,14 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         JemsHttpResult signIn,
         JemsHttpResult? getWip = null,
         JemsHttpResult? startWip = null,
-        JemsHttpResult? autoAssembleWip = null)
+        JemsHttpResult? autoAssembleWip = null,
+        JemsHttpResult? completeWip = null)
     {
         _signIn = signIn;
         _getWip = getWip ?? new JemsHttpResult(200, string.Empty);
         _startWip = startWip ?? new JemsHttpResult(200, string.Empty);
         _autoAssembleWip = autoAssembleWip ?? new JemsHttpResult(200, string.Empty);
+        _completeWip = completeWip ?? new JemsHttpResult(200, string.Empty);
     }
 
     public string? LastUser { get; private set; }
@@ -1053,6 +1237,14 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
     public string? LastAutoAssembleWipUserToken { get; private set; }
 
     public int AutoAssembleWipCalls { get; private set; }
+
+    public string? LastCompleteWipUrl { get; private set; }
+
+    public string? LastCompleteWipId { get; private set; }
+
+    public string? LastCompleteWipUserToken { get; private set; }
+
+    public int CompleteWipCalls { get; private set; }
 
     public Task<JemsHttpResult> SignInAsync(
         string user,
@@ -1106,6 +1298,19 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         LastAutoAssembleWipUserToken = userToken;
         return Task.FromResult(_autoAssembleWip);
     }
+
+    public Task<JemsHttpResult> CompleteWipAsync(
+        string completeWipUrl,
+        string wipId,
+        string userToken,
+        CancellationToken cancellationToken = default)
+    {
+        CompleteWipCalls++;
+        LastCompleteWipUrl = completeWipUrl;
+        LastCompleteWipId = wipId;
+        LastCompleteWipUserToken = userToken;
+        return Task.FromResult(_completeWip);
+    }
 }
 
 internal sealed class CookieThrowingAuthClient : IJemsAuthClient
@@ -1137,6 +1342,13 @@ internal sealed class CookieThrowingAuthClient : IJemsAuthClient
 
     public Task<JemsHttpResult> AutoAssembleWipAsync(
         string autoAssembleWipUrl,
+        string wipId,
+        string userToken,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<JemsHttpResult>(CookieExceptionFor(_secret));
+
+    public Task<JemsHttpResult> CompleteWipAsync(
+        string completeWipUrl,
         string wipId,
         string userToken,
         CancellationToken cancellationToken = default) =>

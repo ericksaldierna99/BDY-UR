@@ -49,6 +49,11 @@ public sealed class CoreIsolationTests
         Assert.Contains("{WipId}", document.RootElement.GetProperty("autoAssembleWipUrl").GetString() ?? string.Empty, StringComparison.Ordinal);
         Assert.Contains("/autoAssemble", document.RootElement.GetProperty("autoAssembleWipUrl").GetString() ?? string.Empty, StringComparison.Ordinal);
         Assert.Equal(
+            JemsConfiguration.DefaultCompleteWipUrl,
+            document.RootElement.GetProperty("completeWipUrl").GetString());
+        Assert.Contains("{WipId}", document.RootElement.GetProperty("completeWipUrl").GetString() ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains("/complete", document.RootElement.GetProperty("completeWipUrl").GetString() ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal(
             JemsConfiguration.DefaultRouteStep,
             document.RootElement.GetProperty("RouteStep").GetString());
         Assert.Equal("SCREW ASSY 10", document.RootElement.GetProperty("RouteStep").GetString());
@@ -62,6 +67,7 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("getWipUrl", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("startWipUrl", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("autoAssembleWipUrl", hmiJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("completeWipUrl", hmiJson, StringComparison.Ordinal);
         Assert.Contains("\"jems\"", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("Jems", domainConfig, StringComparison.Ordinal);
         Assert.DoesNotContain("jems-stub-token", client, StringComparison.Ordinal);
@@ -155,6 +161,7 @@ public sealed class CoreIsolationTests
         Assert.Contains("Content=\"Complete Wip\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Command=\"{Binding CompleteWipCommand}\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Click=\"CompleteWip", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("completeWipUrl", xaml, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("x:Name=\"CompleteWipLeft\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding CompleteWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"Abort Wip\"", xaml, StringComparison.Ordinal);
@@ -169,20 +176,25 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("MaxHeight", getInfoBox, StringComparison.Ordinal);
         Assert.Contains("startWipUrl", pluginJson, StringComparison.Ordinal);
         Assert.Contains("autoAssembleWipUrl", pluginJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("completeWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("completeWipUrl", pluginJson, StringComparison.Ordinal);
         Assert.DoesNotContain("abortWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("StartWipUrl", viewModel, StringComparison.Ordinal);
         Assert.Contains("AutoAssembleWipUrl", viewModel, StringComparison.Ordinal);
-        Assert.DoesNotContain("CompleteWipUrl", viewModel, StringComparison.Ordinal);
+        Assert.Contains("CompleteWipUrl", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("AbortWipUrl", viewModel, StringComparison.Ordinal);
         Assert.Contains("HttpMethod.Post", client, StringComparison.Ordinal);
         Assert.Contains("StartWipAsync", client, StringComparison.Ordinal);
         Assert.Contains("AutoAssembleWipAsync", client, StringComparison.Ordinal);
-        var autoAssembleClient = client[client.IndexOf("AutoAssembleWipAsync", StringComparison.Ordinal)..];
+        Assert.Contains("CompleteWipAsync", client, StringComparison.Ordinal);
+        var autoStart = client.IndexOf("public async Task<JemsHttpResult> AutoAssembleWipAsync", StringComparison.Ordinal);
+        var completeStart = client.IndexOf("public async Task<JemsHttpResult> CompleteWipAsync", StringComparison.Ordinal);
+        var autoAssembleClient = client[autoStart..completeStart];
         Assert.DoesNotContain("BuildStartWipBody", autoAssembleClient, StringComparison.Ordinal);
         Assert.DoesNotContain("resourceName", autoAssembleClient, StringComparison.Ordinal);
         Assert.DoesNotContain("StringContent", autoAssembleClient, StringComparison.Ordinal);
-        Assert.DoesNotContain("CompleteWipUrl", client, StringComparison.Ordinal);
+        var completeClient = client[completeStart..];
+        Assert.Contains("BuildCompleteWipBody", completeClient, StringComparison.Ordinal);
+        Assert.DoesNotContain("resourceName", completeClient, StringComparison.Ordinal);
         Assert.DoesNotContain("AbortWipUrl", client, StringComparison.Ordinal);
         Assert.DoesNotContain("RouteStep", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("InQueueRouteStepName", xaml, StringComparison.Ordinal);

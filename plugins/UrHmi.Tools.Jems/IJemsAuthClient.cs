@@ -38,6 +38,16 @@ public interface IJemsAuthClient
         string wipId,
         string userToken,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// POST completeWipUrl with {WipId} substituted. Cookie UserToken like Get info. No HTTP Basic Auth.
+    /// Body is {"wipId":&lt;digits as number else string&gt;}.
+    /// </summary>
+    Task<JemsHttpResult> CompleteWipAsync(
+        string completeWipUrl,
+        string wipId,
+        string userToken,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record JemsHttpResult(int StatusCode, string Body)

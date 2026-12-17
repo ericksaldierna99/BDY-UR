@@ -61,6 +61,11 @@ public sealed class JemsConfigStore
                 configuration = configuration with { AutoAssembleWipUrl = JemsConfiguration.DefaultAutoAssembleWipUrl };
             }
 
+            if (!JemsConfiguration.IsValidCompleteWipUrl(configuration.CompleteWipUrl))
+            {
+                configuration = configuration with { CompleteWipUrl = JemsConfiguration.DefaultCompleteWipUrl };
+            }
+
             return configuration;
         }
         catch (JsonException)
@@ -169,6 +174,8 @@ public sealed class JemsConfigStore
 
         public string? AutoAssembleWipUrl { get; init; }
 
+        public string? CompleteWipUrl { get; init; }
+
         [System.Text.Json.Serialization.JsonPropertyName("RouteStep")]
         public string? RouteStep { get; init; }
 
@@ -190,7 +197,10 @@ public sealed class JemsConfigStore
                     : StartWipUrl.Trim(),
                 string.IsNullOrWhiteSpace(AutoAssembleWipUrl)
                     ? JemsConfiguration.DefaultAutoAssembleWipUrl
-                    : AutoAssembleWipUrl.Trim());
+                    : AutoAssembleWipUrl.Trim(),
+                string.IsNullOrWhiteSpace(CompleteWipUrl)
+                    ? JemsConfiguration.DefaultCompleteWipUrl
+                    : CompleteWipUrl.Trim());
 
         public static Document FromDomain(JemsConfiguration configuration) =>
             new()
@@ -201,6 +211,7 @@ public sealed class JemsConfigStore
                 GetWipUrl = configuration.GetWipUrl ?? JemsConfiguration.DefaultGetWipUrl,
                 StartWipUrl = configuration.StartWipUrl ?? JemsConfiguration.DefaultStartWipUrl,
                 AutoAssembleWipUrl = configuration.AutoAssembleWipUrl ?? JemsConfiguration.DefaultAutoAssembleWipUrl,
+                CompleteWipUrl = configuration.CompleteWipUrl ?? JemsConfiguration.DefaultCompleteWipUrl,
                 RouteStep = string.IsNullOrWhiteSpace(configuration.RouteStep)
                     ? JemsConfiguration.DefaultRouteStep
                     : configuration.RouteStep

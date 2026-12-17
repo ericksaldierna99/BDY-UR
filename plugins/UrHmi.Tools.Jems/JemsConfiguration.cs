@@ -11,7 +11,8 @@ public sealed record JemsConfiguration(
     string GetWipUrl,
     string RouteStep,
     string StartWipUrl,
-    string AutoAssembleWipUrl)
+    string AutoAssembleWipUrl,
+    string CompleteWipUrl)
 {
     public const string FileName = "jems.json";
 
@@ -29,22 +30,49 @@ public sealed record JemsConfiguration(
     public const string DefaultAutoAssembleWipUrl =
         "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/{WipId}/autoAssemble";
 
+    public const string DefaultCompleteWipUrl =
+        "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/{WipId}/complete";
+
     public const string WipIdPlaceholder = "{WipId}";
 
     public const string StartWipResourceName = "screw";
 
     public JemsConfiguration(string user, string password, string signInUrl)
-        : this(user, password, signInUrl, DefaultGetWipUrl, DefaultRouteStep, DefaultStartWipUrl, DefaultAutoAssembleWipUrl)
+        : this(
+            user,
+            password,
+            signInUrl,
+            DefaultGetWipUrl,
+            DefaultRouteStep,
+            DefaultStartWipUrl,
+            DefaultAutoAssembleWipUrl,
+            DefaultCompleteWipUrl)
     {
     }
 
     public JemsConfiguration(string user, string password, string signInUrl, string getWipUrl)
-        : this(user, password, signInUrl, getWipUrl, DefaultRouteStep, DefaultStartWipUrl, DefaultAutoAssembleWipUrl)
+        : this(
+            user,
+            password,
+            signInUrl,
+            getWipUrl,
+            DefaultRouteStep,
+            DefaultStartWipUrl,
+            DefaultAutoAssembleWipUrl,
+            DefaultCompleteWipUrl)
     {
     }
 
     public JemsConfiguration(string user, string password, string signInUrl, string getWipUrl, string routeStep)
-        : this(user, password, signInUrl, getWipUrl, routeStep, DefaultStartWipUrl, DefaultAutoAssembleWipUrl)
+        : this(
+            user,
+            password,
+            signInUrl,
+            getWipUrl,
+            routeStep,
+            DefaultStartWipUrl,
+            DefaultAutoAssembleWipUrl,
+            DefaultCompleteWipUrl)
     {
     }
 
@@ -55,7 +83,27 @@ public sealed record JemsConfiguration(
         string getWipUrl,
         string routeStep,
         string startWipUrl)
-        : this(user, password, signInUrl, getWipUrl, routeStep, startWipUrl, DefaultAutoAssembleWipUrl)
+        : this(
+            user,
+            password,
+            signInUrl,
+            getWipUrl,
+            routeStep,
+            startWipUrl,
+            DefaultAutoAssembleWipUrl,
+            DefaultCompleteWipUrl)
+    {
+    }
+
+    public JemsConfiguration(
+        string user,
+        string password,
+        string signInUrl,
+        string getWipUrl,
+        string routeStep,
+        string startWipUrl,
+        string autoAssembleWipUrl)
+        : this(user, password, signInUrl, getWipUrl, routeStep, startWipUrl, autoAssembleWipUrl, DefaultCompleteWipUrl)
     {
     }
 
@@ -67,7 +115,8 @@ public sealed record JemsConfiguration(
             DefaultGetWipUrl,
             DefaultRouteStep,
             DefaultStartWipUrl,
-            DefaultAutoAssembleWipUrl);
+            DefaultAutoAssembleWipUrl,
+            DefaultCompleteWipUrl);
 
     public static bool IsValidSignInUrl(string? url) => IsValidHttpUrl(url);
 
@@ -76,6 +125,8 @@ public sealed record JemsConfiguration(
     public static bool IsValidStartWipUrl(string? url) => IsValidWipActionUrl(url);
 
     public static bool IsValidAutoAssembleWipUrl(string? url) => IsValidWipActionUrl(url);
+
+    public static bool IsValidCompleteWipUrl(string? url) => IsValidWipActionUrl(url);
 
     public static bool IsValidWipActionUrl(string? url)
     {
@@ -185,25 +236,45 @@ public sealed record JemsConfiguration(
     /// </summary>
     public static string BuildStartWipBody(string wipId)
     {
-        var trimmed = (wipId ?? string.Empty).Trim();
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {
             writer.WriteStartObject();
-            if (long.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var numeric))
-            {
-                writer.WriteNumber("wipId", numeric);
-            }
-            else
-            {
-                writer.WriteString("wipId", trimmed);
-            }
-
+            WriteWipId(writer, wipId);
             writer.WriteString("resourceName", StartWipResourceName);
             writer.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// {"wipId":&lt;number if digits, else string&gt;}. Do not log. Do not add resourceName.
+    /// </summary>
+    public static string BuildCompleteWipBody(string wipId)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            WriteWipId(writer, wipId);
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WriteWipId(Utf8JsonWriter writer, string wipId)
+    {
+        var trimmed = (wipId ?? string.Empty).Trim();
+        if (long.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var numeric))
+        {
+            writer.WriteNumber("wipId", numeric);
+        }
+        else
+        {
+            writer.WriteString("wipId", trimmed);
+        }
     }
 
     private static string UnescapeQueryKey(string key)
@@ -239,6 +310,11 @@ public sealed record JemsConfiguration(
         if (!IsValidAutoAssembleWipUrl(AutoAssembleWipUrl))
         {
             errors.Add("autoAssembleWipUrl must be an absolute http or https URL with {WipId}.");
+        }
+
+        if (!IsValidCompleteWipUrl(CompleteWipUrl))
+        {
+            errors.Add("completeWipUrl must be an absolute http or https URL with {WipId}.");
         }
 
         return errors;

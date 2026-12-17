@@ -259,6 +259,91 @@ public sealed class HttpJemsAuthClientTests
     }
 
     [Fact]
+    public async Task CompleteWip_posts_json_cookie_and_no_basic_auth()
+    {
+        HttpRequestMessage? seen = null;
+        string? body = null;
+        string? mediaType = null;
+        var handler = new CallbackHandler(async (request, _) =>
+        {
+            seen = request;
+            body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            mediaType = request.Content?.Headers.ContentType?.MediaType;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"completed":true}""", Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        var result = await client.CompleteWipAsync(
+            JemsConfiguration.DefaultCompleteWipUrl,
+            "7249423",
+            SignInBody);
+
+        Assert.Equal(200, result.StatusCode);
+        Assert.Equal("""{"completed":true}""", result.Body);
+        Assert.NotNull(seen);
+        Assert.Equal(HttpMethod.Post, seen!.Method);
+        Assert.Null(seen.Headers.Authorization);
+        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), CookieHeader(seen));
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/7249423/complete",
+            RequestUrl(seen));
+        Assert.Equal("""{"wipId":7249423}""", body);
+        Assert.DoesNotContain("resourceName", body!, StringComparison.Ordinal);
+        Assert.Equal("application/json", mediaType);
+    }
+
+    [Fact]
+    public async Task CompleteWip_sends_string_wipid_when_not_digits()
+    {
+        HttpRequestMessage? seen = null;
+        string? body = null;
+        var handler = new CallbackHandler(async (request, _) =>
+        {
+            seen = request;
+            body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        await client.CompleteWipAsync(
+            "https://jems.example.test/api/Wips/{WipId}/complete",
+            "WIP-77",
+            SignInBody);
+
+        Assert.Equal("https://jems.example.test/api/Wips/WIP-77/complete", RequestUrl(seen!));
+        Assert.Equal("""{"wipId":"WIP-77"}""", body);
+        Assert.Null(seen!.Headers.Authorization);
+        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), CookieHeader(seen));
+    }
+
+    [Fact]
+    public async Task CompleteWip_throws_when_usertoken_is_empty()
+    {
+        var sent = false;
+        var handler = new CallbackHandler((_, _) =>
+        {
+            sent = true;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.CompleteWipAsync(JemsConfiguration.DefaultCompleteWipUrl, "1", string.Empty));
+
+        Assert.Equal(JemsViewModel.MissingUserTokenMessage, ex.Message);
+        Assert.False(sent);
+    }
+
+    [Fact]
     public async Task AutoAssembleWip_throws_when_usertoken_is_empty()
     {
         var sent = false;
