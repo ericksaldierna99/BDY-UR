@@ -154,8 +154,83 @@ public sealed class JemsViewModelTests
             await sut.GetInfoCommand.ExecuteAsync(null);
 
             Assert.Equal(JemsViewModel.MissingUserTokenMessage, sut.GetInfoAnswer);
+            Assert.Equal(string.Empty, sut.WipId);
             Assert.Equal(0, auth.GetWipCalls);
             Assert.True(sut.GetInfoCommand.CanExecute(null));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetInfo_overwrites_wipid_from_nested_json_and_clears_when_missing()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var withId = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, """{"unit":{"WipId":"WIP-77","InQueueRouteStepName":"SCREW ASSY 10"}}"""));
+            using (var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                withId,
+                directory))
+            {
+                await sut.LogInCommand.ExecuteAsync(null);
+                await sut.RunGetInfoAsync("SN");
+                Assert.Equal("WIP-77", sut.WipId);
+            }
+
+            var numeric = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, """{"WipId":9001}"""));
+            using (var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                numeric,
+                directory))
+            {
+                await sut.LogInCommand.ExecuteAsync(null);
+                await sut.RunGetInfoAsync("SN");
+                Assert.Equal("9001", sut.WipId);
+            }
+
+            var missing = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10"}"""));
+            using (var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                missing,
+                directory))
+            {
+                sut.WipId = "stale";
+                await sut.LogInCommand.ExecuteAsync(null);
+                await sut.RunGetInfoAsync("SN");
+                Assert.Equal(string.Empty, sut.WipId);
+            }
+
+            var failed = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                getWip: new JemsHttpResult(500, """{"WipId":"should-not-keep"}"""));
+            using (var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                failed,
+                directory))
+            {
+                sut.WipId = "stale";
+                await sut.LogInCommand.ExecuteAsync(null);
+                await sut.RunGetInfoAsync("SN");
+                Assert.Equal(string.Empty, sut.WipId);
+            }
         }
         finally
         {
@@ -414,6 +489,12 @@ public sealed class JemsViewModelTests
         Assert.Contains("\n", pretty, StringComparison.Ordinal);
         Assert.Contains("wip", pretty, StringComparison.Ordinal);
         Assert.Equal("not-json", JemsViewModel.PrettyPrintGetInfoBody("not-json"));
+        Assert.True(JemsViewModel.TryFindWipId("""{"unit":{"WipId":"WIP-1"}}""", out var nested));
+        Assert.Equal("WIP-1", nested);
+        Assert.True(JemsViewModel.TryFindWipId("""{"WipId":42}""", out var number));
+        Assert.Equal("42", number);
+        Assert.False(JemsViewModel.TryFindWipId("""{"wip":true}""", out _));
+        Assert.False(JemsViewModel.TryFindWipId("not-json", out _));
     }
 
     [Fact]

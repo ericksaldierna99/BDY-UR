@@ -85,6 +85,10 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     [ObservableProperty]
     private string _getInfoAnswer = string.Empty;
 
+    /// <summary>Filled from Get info JSON field WipId (any nesting). Not persisted. Operator cannot edit.</summary>
+    [ObservableProperty]
+    private string _wipId = string.Empty;
+
     /// <summary>Start Wip answer box. Empty until Erick provides the API.</summary>
     [ObservableProperty]
     private string _startWipAnswer = string.Empty;
@@ -195,6 +199,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
             if (string.IsNullOrEmpty(_userToken))
             {
                 SetGetInfoAnswer(MissingUserTokenMessage);
+                SetWipId(string.Empty);
                 ShowPopup(FailedPopup);
                 return;
             }
@@ -212,6 +217,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
                         : PrettyPrintGetInfoBody(body))
                     + Environment.NewLine
                     + url);
+                SetWipId(string.Empty);
                 ShowPopup(FailedPopup);
                 return;
             }
@@ -219,16 +225,19 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
             if (string.IsNullOrWhiteSpace(body))
             {
                 SetGetInfoAnswer($"HTTP {result.StatusCode}: empty response." + Environment.NewLine + url);
+                SetWipId(string.Empty);
                 ShowPopup(FailedPopup);
                 return;
             }
 
             SetGetInfoAnswer(PrettyPrintGetInfoBody(body));
+            SetWipId(TryFindWipId(body, out var wipId) ? wipId : string.Empty);
             ShowPopup(ClassifyGetInfoPopup(true, sn, body, _routeStep));
         }
         catch (Exception ex)
         {
             SetGetInfoAnswer(FormatGetInfoError(ex, url));
+            SetWipId(string.Empty);
             ShowPopup(FailedPopup);
         }
     }
@@ -280,13 +289,19 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         return NotReadyPopup;
     }
 
-    internal static bool TryFindInQueueRouteStepName(string json, out string value)
+    internal static bool TryFindInQueueRouteStepName(string json, out string value) =>
+        TryFindJsonField(json, "InQueueRouteStepName", out value);
+
+    internal static bool TryFindWipId(string json, out string value) =>
+        TryFindJsonField(json, "WipId", out value);
+
+    private static bool TryFindJsonField(string json, string name, out string value)
     {
         value = string.Empty;
         try
         {
             using var document = JsonDocument.Parse(json);
-            return TryFindProperty(document.RootElement, "InQueueRouteStepName", out value);
+            return TryFindProperty(document.RootElement, name, out value);
         }
         catch (JsonException)
         {
@@ -302,9 +317,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
                 foreach (var property in element.EnumerateObject())
                 {
                     if (string.Equals(property.Name, name, StringComparison.Ordinal)
-                        && property.Value.ValueKind == JsonValueKind.String)
+                        && TryGetScalarText(property.Value, out value))
                     {
-                        value = property.Value.GetString() ?? string.Empty;
                         return true;
                     }
                 }
@@ -332,6 +346,22 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
 
         value = string.Empty;
         return false;
+    }
+
+    private static bool TryGetScalarText(JsonElement element, out string value)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                value = element.GetString() ?? string.Empty;
+                return true;
+            case JsonValueKind.Number:
+                value = element.GetRawText();
+                return true;
+            default:
+                value = string.Empty;
+                return false;
+        }
     }
 
     private void ShowPopup(string message) => Post(() => _prompt.Show(message));
@@ -369,6 +399,12 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     {
         GetInfoAnswer = text;
         Post(() => GetInfoAnswer = text);
+    }
+
+    private void SetWipId(string text)
+    {
+        WipId = text;
+        Post(() => WipId = text);
     }
 
     private void ReloadFromJson()

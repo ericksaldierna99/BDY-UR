@@ -85,6 +85,26 @@ public sealed class CoreIsolationTests
         Assert.Contains("CommandParameter=\"{Binding Text, ElementName=TestSnBox}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"TestSnBox\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"WipId\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"WipIdLeft\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding WipId, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Binding WipId, Mode=TwoWay", xaml, StringComparison.Ordinal);
+        Assert.True(
+            xaml.IndexOf("Content=\"Get info\"", StringComparison.Ordinal)
+            < xaml.IndexOf("Text=\"WipId\"", StringComparison.Ordinal));
+        Assert.True(
+            xaml.IndexOf("Text=\"WipId\"", StringComparison.Ordinal)
+            < xaml.IndexOf("Content=\"Start Wip\"", StringComparison.Ordinal));
+        Assert.Contains("Margin=\"0,32,0,0\"", xaml, StringComparison.Ordinal);
+        var wipIdBox = xaml.Substring(
+            xaml.IndexOf("Text=\"WipId\"", StringComparison.Ordinal),
+            xaml.IndexOf("Content=\"Start Wip\"", StringComparison.Ordinal)
+            - xaml.IndexOf("Text=\"WipId\"", StringComparison.Ordinal));
+        Assert.Contains("IsReadOnly=\"True\"", wipIdBox, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsReadOnly=\"False\"", wipIdBox, StringComparison.Ordinal);
+        Assert.DoesNotContain("Click=", wipIdBox, StringComparison.Ordinal);
+        Assert.False(document.RootElement.TryGetProperty("WipId", out _));
+        Assert.False(document.RootElement.TryGetProperty("wipId", out _));
         Assert.Contains("x:Name=\"GetInfoLeft\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Height=\"{Binding ActualHeight, ElementName=GetInfoLeft}\"", xaml, StringComparison.Ordinal);
         var getInfoBox = xaml[

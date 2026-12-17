@@ -75,6 +75,22 @@
                Text="{Binding GetInfoAnswer, Mode=OneWay}" />
     </Grid>
 
+    <Grid Margin="0,32,0,0" VerticalAlignment="Top">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="WipIdLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="WipId" />
+        <TextBox Style="{DynamicResource SettingFieldStyle}"
+                 IsReadOnly="True"
+                 Text="{Binding WipId, Mode=OneWay}" />
+      </StackPanel>
+    </Grid>
+
     <Grid Margin="0,16,0,0" VerticalAlignment="Top">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
