@@ -82,10 +82,13 @@ public sealed class CoreIsolationTests
             xaml.IndexOf("Text=\"Password\"", StringComparison.Ordinal),
             xaml.IndexOf("Content=\"Log In\"", StringComparison.Ordinal)
             - xaml.IndexOf("Text=\"Password\"", StringComparison.Ordinal));
-        Assert.Contains("PasswordChar=\"*\"", passwordBox, StringComparison.Ordinal);
-        Assert.Contains("IsReadOnly=\"True\"", passwordBox, StringComparison.Ordinal);
-        Assert.Contains("Binding Password, Mode=OneWay", passwordBox, StringComparison.Ordinal);
-        Assert.DoesNotContain("PasswordChar", snBox, StringComparison.Ordinal);
+        Assert.Contains("<PasswordBox", passwordBox, StringComparison.Ordinal);
+        Assert.Contains("PasswordBoxAssist.BoundPassword=\"{Binding Password, Mode=OneWay}\"", passwordBox, StringComparison.Ordinal);
+        Assert.Contains("Focusable=\"False\"", passwordBox, StringComparison.Ordinal);
+        Assert.Contains("IsHitTestVisible=\"False\"", passwordBox, StringComparison.Ordinal);
+        Assert.DoesNotContain("PasswordChar", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("System.Windows.Forms", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("System.Windows.Forms", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "PasswordBoxAssist.cs")), StringComparison.Ordinal);
         Assert.Contains("Content=\"Get info\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Click=\"GetInfo_OnClick\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("GetInfo_OnClick", xaml, StringComparison.Ordinal);
