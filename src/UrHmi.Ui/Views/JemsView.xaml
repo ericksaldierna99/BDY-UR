@@ -1,9 +1,12 @@
 <UserControl x:Class="UrHmi.Ui.Views.JemsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <StackPanel Margin="16">
-    <TextBlock Style="{DynamicResource ModuleTitleStyle}" Text="{Binding Title}" />
+  <Grid Margin="16">
     <TextBlock Style="{DynamicResource BodyTextStyle}"
+               VerticalAlignment="Top"
+               IsHitTestVisible="False"
                Text="{Binding EmptyMessage}" />
-  </StackPanel>
+    <ContentControl VerticalAlignment="Top"
+                    Content="{Binding ActiveToolView}" />
+  </Grid>
 </UserControl>

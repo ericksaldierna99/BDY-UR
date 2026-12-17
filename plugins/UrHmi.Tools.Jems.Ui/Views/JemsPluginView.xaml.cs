@@ -1,0 +1,44 @@
+using System.Windows;
+using System.Windows.Controls;
+
+namespace UrHmi.Tools.Jems.Ui.Views;
+
+public partial class JemsPluginView : UserControl
+{
+    private object? _tool;
+
+    public JemsPluginView()
+    {
+        InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
+        Loaded += OnLoaded;
+    }
+
+    internal void Attach(object viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        _tool = viewModel;
+        DataContext = viewModel;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e) => RestoreToolContext();
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_tool is null && e.NewValue is not null)
+        {
+            _tool = e.NewValue;
+            return;
+        }
+
+        RestoreToolContext();
+    }
+
+    private void RestoreToolContext()
+    {
+        if (_tool is not null && !ReferenceEquals(DataContext, _tool))
+        {
+            DataContext = _tool;
+        }
+    }
+}

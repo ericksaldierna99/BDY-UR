@@ -1,0 +1,226 @@
+<UserControl x:Class="UrHmi.Tools.Jems.Ui.Views.JemsPluginView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:jems="clr-namespace:UrHmi.Tools.Jems.Ui"
+             VerticalAlignment="Top">
+  <StackPanel VerticalAlignment="Top">
+    <Grid VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" VerticalAlignment="Top">
+        <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="User" />
+        <TextBox Style="{DynamicResource SettingFieldStyle}"
+                 IsReadOnly="True"
+                 Text="{Binding User, Mode=OneWay}" />
+        <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="Password" />
+        <PasswordBox FontSize="16"
+                     Padding="8,6"
+                     Background="{DynamicResource Brush.SurfaceAlt}"
+                     Foreground="{DynamicResource Brush.Text}"
+                     BorderBrush="{DynamicResource Brush.Muted}"
+                     BorderThickness="1"
+                     Focusable="False"
+                     IsHitTestVisible="False"
+                     IsTabStop="False"
+                     jems:PasswordBoxAssist.BoundPassword="{Binding Password, Mode=OneWay}" />
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Margin="0,12,0,0"
+                Content="Log In"
+                Command="{Binding LogInCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Stretch"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding Answer, Mode=OneWay}" />
+    </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="GetInfoLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="SN" />
+        <TextBox x:Name="TestSnBox"
+                 Style="{DynamicResource SettingFieldStyle}"
+                 IsReadOnly="False"
+                 Text="{Binding TestSn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Margin="0,12,0,0"
+                Content="Get info"
+                Command="{Binding GetInfoCommand}"
+                CommandParameter="{Binding Text, ElementName=TestSnBox}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               Height="{Binding ActualHeight, ElementName=GetInfoLeft}"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding GetInfoAnswer, Mode=OneWay}" />
+    </Grid>
+
+    <Grid Margin="0,32,0,0" VerticalAlignment="Top">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="WipIdLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="WipId" />
+        <TextBox Style="{DynamicResource SettingFieldStyle}"
+                 IsReadOnly="True"
+                 Text="{Binding WipId, Mode=OneWay}" />
+      </StackPanel>
+    </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="StartWipLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Content="Start Wip"
+                Command="{Binding StartWipCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               MinHeight="72"
+               MaxHeight="72"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding StartWipAnswer, Mode=OneWay}" />
+    </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="AutoAssembleWipLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Content="Auto Assemble Wip"
+                Command="{Binding AutoAssembleWipCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               MinHeight="72"
+               MaxHeight="72"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding AutoAssembleWipAnswer, Mode=OneWay}" />
+    </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="CompleteWipLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Content="Complete Wip"
+                Command="{Binding CompleteWipCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               MinHeight="72"
+               MaxHeight="72"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding CompleteWipAnswer, Mode=OneWay}" />
+    </Grid>
+
+    <Grid Margin="0,16,0,0" VerticalAlignment="Top">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="AbortWipLeft"
+                  Grid.Column="0"
+                  VerticalAlignment="Top">
+        <Button Style="{DynamicResource SettingButtonStyle}"
+                Content="Abort Wip"
+                Command="{Binding AbortWipCommand}" />
+      </StackPanel>
+      <TextBox Grid.Column="2"
+               Style="{DynamicResource SettingFieldStyle}"
+               MinHeight="72"
+               MaxHeight="72"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               VerticalAlignment="Top"
+               HorizontalAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               FontFamily="Consolas"
+               IsReadOnly="True"
+               Text="{Binding AbortWipAnswer, Mode=OneWay}" />
+    </Grid>
+  </StackPanel>
+</UserControl>
