@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
 namespace UrHmi.Tools.Jems;
 
 public sealed record JemsConfiguration(
@@ -5,7 +9,8 @@ public sealed record JemsConfiguration(
     string Password,
     string SignInUrl,
     string GetWipUrl,
-    string RouteStep)
+    string RouteStep,
+    string StartWipUrl)
 {
     public const string FileName = "jems.json";
 
@@ -17,22 +22,45 @@ public sealed record JemsConfiguration(
 
     public const string DefaultRouteStep = "SCREW ASSY 10";
 
+    public const string DefaultStartWipUrl =
+        "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/{WipId}/start";
+
+    public const string WipIdPlaceholder = "{WipId}";
+
+    public const string StartWipResourceName = "screw";
+
     public JemsConfiguration(string user, string password, string signInUrl)
-        : this(user, password, signInUrl, DefaultGetWipUrl, DefaultRouteStep)
+        : this(user, password, signInUrl, DefaultGetWipUrl, DefaultRouteStep, DefaultStartWipUrl)
     {
     }
 
     public JemsConfiguration(string user, string password, string signInUrl, string getWipUrl)
-        : this(user, password, signInUrl, getWipUrl, DefaultRouteStep)
+        : this(user, password, signInUrl, getWipUrl, DefaultRouteStep, DefaultStartWipUrl)
+    {
+    }
+
+    public JemsConfiguration(string user, string password, string signInUrl, string getWipUrl, string routeStep)
+        : this(user, password, signInUrl, getWipUrl, routeStep, DefaultStartWipUrl)
     {
     }
 
     public static JemsConfiguration CreateDefault() =>
-        new(string.Empty, string.Empty, DefaultSignInUrl, DefaultGetWipUrl, DefaultRouteStep);
+        new(string.Empty, string.Empty, DefaultSignInUrl, DefaultGetWipUrl, DefaultRouteStep, DefaultStartWipUrl);
 
     public static bool IsValidSignInUrl(string? url) => IsValidHttpUrl(url);
 
     public static bool IsValidGetWipUrl(string? url) => IsValidHttpUrl(url);
+
+    public static bool IsValidStartWipUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
+        }
+
+        var probe = url.Trim().Replace(WipIdPlaceholder, "0", StringComparison.OrdinalIgnoreCase);
+        return IsValidHttpUrl(probe);
+    }
 
     public static bool IsValidHttpUrl(string? url)
     {
@@ -104,6 +132,54 @@ public sealed record JemsConfiguration(
     public static string EncodeSerialNumber(string serialNumber) =>
         Uri.EscapeDataString(serialNumber ?? string.Empty);
 
+    /// <summary>
+    /// Puts the current WipId textbox into startWipUrl. Replaces {WipId} (any case).
+    /// Digits stay unescaped. Do not log the value.
+    /// </summary>
+    public static string WithWipId(string startWipUrl, string wipId)
+    {
+        if (!IsValidStartWipUrl(startWipUrl))
+        {
+            throw new ArgumentException("startWipUrl must be an absolute http or https URL.", nameof(startWipUrl));
+        }
+
+        var url = startWipUrl.Trim();
+        var encoded = Uri.EscapeDataString((wipId ?? string.Empty).Trim());
+        var index = url.IndexOf(WipIdPlaceholder, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            throw new ArgumentException("startWipUrl must contain {WipId}.", nameof(startWipUrl));
+        }
+
+        return url[..index] + encoded + url[(index + WipIdPlaceholder.Length)..];
+    }
+
+    /// <summary>
+    /// {"wipId":&lt;number if digits, else string&gt;,"resourceName":"screw"}. Do not log.
+    /// </summary>
+    public static string BuildStartWipBody(string wipId)
+    {
+        var trimmed = (wipId ?? string.Empty).Trim();
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            if (long.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var numeric))
+            {
+                writer.WriteNumber("wipId", numeric);
+            }
+            else
+            {
+                writer.WriteString("wipId", trimmed);
+            }
+
+            writer.WriteString("resourceName", StartWipResourceName);
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
     private static string UnescapeQueryKey(string key)
     {
         try
@@ -127,6 +203,11 @@ public sealed record JemsConfiguration(
         if (!IsValidGetWipUrl(GetWipUrl))
         {
             errors.Add("getWipUrl must be an absolute http or https URL.");
+        }
+
+        if (!IsValidStartWipUrl(StartWipUrl))
+        {
+            errors.Add("startWipUrl must be an absolute http or https URL with {WipId}.");
         }
 
         return errors;

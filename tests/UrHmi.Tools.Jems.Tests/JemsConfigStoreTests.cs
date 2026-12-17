@@ -15,6 +15,7 @@ public sealed class JemsConfigStoreTests
         Assert.Equal(string.Empty, configuration.Password);
         Assert.Equal(JemsConfiguration.DefaultSignInUrl, configuration.SignInUrl);
         Assert.Equal(JemsConfiguration.DefaultGetWipUrl, configuration.GetWipUrl);
+        Assert.Equal(JemsConfiguration.DefaultStartWipUrl, configuration.StartWipUrl);
         Assert.Equal(JemsConfiguration.DefaultRouteStep, configuration.RouteStep);
         Assert.Equal("SCREW ASSY 10", configuration.RouteStep);
         Assert.Contains("GetWipInformationBySerialNumber", configuration.GetWipUrl, StringComparison.Ordinal);
@@ -38,17 +39,21 @@ public sealed class JemsConfigStoreTests
             Assert.Equal(string.Empty, loaded.Password);
             Assert.Equal(JemsConfiguration.DefaultSignInUrl, loaded.SignInUrl);
             Assert.Equal(JemsConfiguration.DefaultGetWipUrl, loaded.GetWipUrl);
+            Assert.Equal(JemsConfiguration.DefaultStartWipUrl, loaded.StartWipUrl);
             Assert.Equal(JemsConfiguration.DefaultRouteStep, loaded.RouteStep);
             Assert.Contains("\"user\"", json, StringComparison.Ordinal);
             Assert.Contains("\"password\"", json, StringComparison.Ordinal);
             Assert.Contains("\"signInUrl\"", json, StringComparison.Ordinal);
             Assert.Contains("\"getWipUrl\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"startWipUrl\"", json, StringComparison.Ordinal);
+            Assert.Contains("{WipId}", json, StringComparison.Ordinal);
             Assert.Contains("\"RouteStep\"", json, StringComparison.Ordinal);
             Assert.Contains("SCREW ASSY 10", json, StringComparison.Ordinal);
             Assert.Contains(JemsConfiguration.DefaultSignInUrl, json, StringComparison.Ordinal);
             Assert.DoesNotContain("testSn", json, StringComparison.OrdinalIgnoreCase);
             using var document = JsonDocument.Parse(json);
             Assert.Equal(JemsConfiguration.DefaultGetWipUrl, document.RootElement.GetProperty("getWipUrl").GetString());
+            Assert.Equal(JemsConfiguration.DefaultStartWipUrl, document.RootElement.GetProperty("startWipUrl").GetString());
             Assert.False(document.RootElement.TryGetProperty("testSn", out _));
             Assert.False(document.RootElement.TryGetProperty("UserToken", out _));
             Assert.False(document.RootElement.TryGetProperty("token", out _));
@@ -104,6 +109,7 @@ public sealed class JemsConfigStoreTests
             var loaded = JemsConfigStore.LoadOrCreate(directory);
 
             Assert.Equal("https://jems.example.test/wip?SiteName=X&SerialNumber=", loaded.GetWipUrl);
+            Assert.Equal(JemsConfiguration.DefaultStartWipUrl, loaded.StartWipUrl);
             Assert.DoesNotContain("testSn", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
         }
         finally
@@ -176,6 +182,29 @@ public sealed class JemsConfigStoreTests
             Assert.Equal("cell-user", loaded.User);
             Assert.Equal(JemsConfiguration.DefaultSignInUrl, loaded.SignInUrl);
             Assert.Equal(JemsConfiguration.DefaultGetWipUrl, loaded.GetWipUrl);
+            Assert.Equal(JemsConfiguration.DefaultStartWipUrl, loaded.StartWipUrl);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Loads_startwipurl_from_json()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, JemsConfiguration.FileName);
+            File.WriteAllText(
+                path,
+                """{"user":"","password":"","signInUrl":"https://jems.example.test/signin","getWipUrl":"https://jems.example.test/wip?SerialNumber=","startWipUrl":"https://jems.example.test/api/Wips/{WipId}/start"}""");
+
+            var loaded = JemsConfigStore.LoadOrCreate(directory);
+
+            Assert.Equal("https://jems.example.test/api/Wips/{WipId}/start", loaded.StartWipUrl);
         }
         finally
         {
@@ -215,5 +244,24 @@ public sealed class JemsConfigStoreTests
         var second = JemsConfiguration.WithSerialNumber(JemsConfiguration.DefaultGetWipUrl, sn);
         Assert.NotEqual(first, second);
         Assert.Equal(expected, second);
+    }
+
+    [Fact]
+    public void WithWipId_substitutes_placeholder_and_keeps_host()
+    {
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/7249423/start",
+            JemsConfiguration.WithWipId(JemsConfiguration.DefaultStartWipUrl, "7249423"));
+        Assert.Equal(
+            "https://jems.example.test/api/Wips/99/start",
+            JemsConfiguration.WithWipId("https://jems.example.test/api/Wips/{WipId}/start", "99"));
+    }
+
+    [Fact]
+    public void BuildStartWipBody_uses_number_when_digits_else_string()
+    {
+        Assert.Equal("""{"wipId":7249423,"resourceName":"screw"}""", JemsConfiguration.BuildStartWipBody("7249423"));
+        Assert.Equal("""{"wipId":"WIP-77","resourceName":"screw"}""", JemsConfiguration.BuildStartWipBody("WIP-77"));
+        Assert.Equal("screw", JemsConfiguration.StartWipResourceName);
     }
 }

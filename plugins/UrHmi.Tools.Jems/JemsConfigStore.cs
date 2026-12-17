@@ -51,6 +51,11 @@ public sealed class JemsConfigStore
                 configuration = configuration with { GetWipUrl = JemsConfiguration.DefaultGetWipUrl };
             }
 
+            if (!JemsConfiguration.IsValidStartWipUrl(configuration.StartWipUrl))
+            {
+                configuration = configuration with { StartWipUrl = JemsConfiguration.DefaultStartWipUrl };
+            }
+
             return configuration;
         }
         catch (JsonException)
@@ -155,6 +160,8 @@ public sealed class JemsConfigStore
 
         public string? GetWipUrl { get; init; }
 
+        public string? StartWipUrl { get; init; }
+
         [System.Text.Json.Serialization.JsonPropertyName("RouteStep")]
         public string? RouteStep { get; init; }
 
@@ -170,7 +177,10 @@ public sealed class JemsConfigStore
                     : GetWipUrl.Trim(),
                 string.IsNullOrWhiteSpace(RouteStep)
                     ? JemsConfiguration.DefaultRouteStep
-                    : RouteStep.Trim());
+                    : RouteStep.Trim(),
+                string.IsNullOrWhiteSpace(StartWipUrl)
+                    ? JemsConfiguration.DefaultStartWipUrl
+                    : StartWipUrl.Trim());
 
         public static Document FromDomain(JemsConfiguration configuration) =>
             new()
@@ -179,6 +189,7 @@ public sealed class JemsConfigStore
                 Password = configuration.Password ?? string.Empty,
                 SignInUrl = configuration.SignInUrl ?? JemsConfiguration.DefaultSignInUrl,
                 GetWipUrl = configuration.GetWipUrl ?? JemsConfiguration.DefaultGetWipUrl,
+                StartWipUrl = configuration.StartWipUrl ?? JemsConfiguration.DefaultStartWipUrl,
                 RouteStep = string.IsNullOrWhiteSpace(configuration.RouteStep)
                     ? JemsConfiguration.DefaultRouteStep
                     : configuration.RouteStep

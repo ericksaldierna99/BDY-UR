@@ -15,6 +15,7 @@ public interface IJemsGetInfo
 public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDisposable
 {
     public const string MissingUserTokenMessage = "Sign in first. UserToken is empty.";
+    public const string MissingWipIdMessage = "WipId is empty.";
     public const string ReadyPopup = "Unit ready to be processed in this station";
     public const string NotReadyPopup = "Unit not ready for this station";
     public const string FailedPopup = "Failed at getting Information";
@@ -32,6 +33,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     private int _disposed;
     private string _signInUrl;
     private string _getWipUrl;
+    private string _startWipUrl;
     private string _routeStep;
 
     /// <summary>Sign In response body, held in memory only. Never written to jems.json.</summary>
@@ -55,6 +57,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         _password = loaded.Password;
         _signInUrl = loaded.SignInUrl;
         _getWipUrl = loaded.GetWipUrl;
+        _startWipUrl = loaded.StartWipUrl;
         _routeStep = string.IsNullOrWhiteSpace(loaded.RouteStep)
             ? JemsConfiguration.DefaultRouteStep
             : loaded.RouteStep;
@@ -89,7 +92,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     [ObservableProperty]
     private string _wipId = string.Empty;
 
-    /// <summary>Start Wip answer box. Empty until Erick provides the API.</summary>
+    /// <summary>Start Wip answer box. Pretty-printed POST response.</summary>
     [ObservableProperty]
     private string _startWipAnswer = string.Empty;
 
@@ -119,6 +122,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
 
     internal string GetWipUrl => _getWipUrl;
 
+    internal string StartWipUrl => _startWipUrl;
+
     internal string RouteStep => _routeStep;
 
     internal string UserToken => _userToken;
@@ -136,10 +141,56 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         _userToken = string.Empty;
     }
 
-    /// <summary>UI placeholder. Do not call JEMS until the Start Wip URL is provided.</summary>
+    /// <summary>
+    /// Always executable. POST startWipUrl with WipId from the Get info textbox. Command only.
+    /// </summary>
     [RelayCommand]
-    private void StartWip()
+    private async Task StartWipAsync()
     {
+        ReloadFromJson();
+        var wipId = (WipId ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(wipId))
+        {
+            SetStartWipAnswer(MissingWipIdMessage);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(_userToken))
+        {
+            SetStartWipAnswer(MissingUserTokenMessage);
+            return;
+        }
+
+        var url = JemsConfiguration.WithWipId(_startWipUrl, wipId);
+        try
+        {
+            var result = await _auth
+                .StartWipAsync(_startWipUrl, wipId, _userToken)
+                .ConfigureAwait(false);
+            var body = result.Body ?? string.Empty;
+            if (!result.Succeeded)
+            {
+                SetStartWipAnswer(
+                    (string.IsNullOrWhiteSpace(body)
+                        ? $"HTTP {result.StatusCode}: empty response."
+                        : PrettyPrintGetInfoBody(body))
+                    + Environment.NewLine
+                    + url);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                SetStartWipAnswer($"HTTP {result.StatusCode}: empty response." + Environment.NewLine + url);
+                return;
+            }
+
+            SetStartWipAnswer(PrettyPrintGetInfoBody(body));
+        }
+        catch (Exception ex)
+        {
+            SetStartWipAnswer(FormatGetInfoError(ex, url));
+        }
     }
 
     /// <summary>UI placeholder. Do not call JEMS until the Auto Assemble Wip URL is provided.</summary>
@@ -417,6 +468,12 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         Post(() => WipId = text);
     }
 
+    private void SetStartWipAnswer(string text)
+    {
+        StartWipAnswer = text;
+        Post(() => StartWipAnswer = text);
+    }
+
     private void ReloadFromJson()
     {
         if (!File.Exists(_configPath))
@@ -435,6 +492,11 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         if (JemsConfiguration.IsValidGetWipUrl(latest.GetWipUrl))
         {
             _getWipUrl = latest.GetWipUrl;
+        }
+
+        if (JemsConfiguration.IsValidStartWipUrl(latest.StartWipUrl))
+        {
+            _startWipUrl = latest.StartWipUrl;
         }
 
         _routeStep = string.IsNullOrWhiteSpace(latest.RouteStep)
