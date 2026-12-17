@@ -9,6 +9,7 @@ namespace UrHmi.Tools.Jems;
 /// Sign In: GET + HTTP Basic Auth, no UserToken cookie.
 /// Get info: GET with Cookie UserToken=&lt;parsed field from Sign In body&gt;.
 /// Start Wip: POST with the same UserToken cookie and JSON body. No Basic Auth.
+/// Auto Assemble Wip: POST with the same UserToken cookie and no request body. No Basic Auth.
 /// UseCookies is false so HttpClient does not strip that header. CookieContainer.Add is not used.
 /// TLS uses the default validator. Tests inject <see cref="HttpMessageHandler"/>; production does not skip certificates.
 /// </summary>
@@ -130,6 +131,33 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
             JemsConfiguration.BuildStartWipBody(wipId),
             Encoding.UTF8,
             "application/json");
+
+        return await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<JemsHttpResult> AutoAssembleWipAsync(
+        string autoAssembleWipUrl,
+        string wipId,
+        string userToken,
+        CancellationToken cancellationToken = default)
+    {
+        var cookieValue = ParseUserTokenValue(userToken);
+        if (string.IsNullOrEmpty(cookieValue))
+        {
+            throw new InvalidOperationException(JemsViewModel.MissingUserTokenMessage);
+        }
+
+        var url = JemsConfiguration.WithWipId(autoAssembleWipUrl, wipId);
+        var uri = new Uri(url, new UriCreationOptions
+        {
+            DangerousDisablePathAndQueryCanonicalization = true,
+        });
+        ClearUserTokenCookie(uri);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri);
+        request.Headers.Remove("Authorization");
+        request.Headers.Remove("Cookie");
+        request.Headers.TryAddWithoutValidation("Cookie", FormatUserTokenCookie(userToken));
 
         return await SendAsync(request, cancellationToken).ConfigureAwait(false);
     }

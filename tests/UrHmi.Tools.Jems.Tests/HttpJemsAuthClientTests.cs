@@ -228,6 +228,58 @@ public sealed class HttpJemsAuthClientTests
     }
 
     [Fact]
+    public async Task AutoAssembleWip_posts_cookie_and_no_body()
+    {
+        HttpRequestMessage? seen = null;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"assembled":true}""", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        var result = await client.AutoAssembleWipAsync(
+            JemsConfiguration.DefaultAutoAssembleWipUrl,
+            "7249423",
+            SignInBody);
+
+        Assert.Equal(200, result.StatusCode);
+        Assert.Equal("""{"assembled":true}""", result.Body);
+        Assert.NotNull(seen);
+        Assert.Equal(HttpMethod.Post, seen!.Method);
+        Assert.Null(seen.Headers.Authorization);
+        Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), CookieHeader(seen));
+        Assert.Equal(
+            "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/7249423/autoAssemble",
+            RequestUrl(seen));
+        Assert.Null(seen.Content);
+    }
+
+    [Fact]
+    public async Task AutoAssembleWip_throws_when_usertoken_is_empty()
+    {
+        var sent = false;
+        var handler = new CallbackHandler((_, _) =>
+        {
+            sent = true;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var client = new HttpJemsAuthClient(handler);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.AutoAssembleWipAsync(JemsConfiguration.DefaultAutoAssembleWipUrl, "1", string.Empty));
+
+        Assert.Equal(JemsViewModel.MissingUserTokenMessage, ex.Message);
+        Assert.False(sent);
+    }
+
+    [Fact]
     public async Task StartWip_throws_when_usertoken_is_empty()
     {
         var sent = false;

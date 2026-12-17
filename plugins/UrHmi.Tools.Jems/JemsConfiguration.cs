@@ -10,7 +10,8 @@ public sealed record JemsConfiguration(
     string SignInUrl,
     string GetWipUrl,
     string RouteStep,
-    string StartWipUrl)
+    string StartWipUrl,
+    string AutoAssembleWipUrl)
 {
     public const string FileName = "jems.json";
 
@@ -25,33 +26,58 @@ public sealed record JemsConfiguration(
     public const string DefaultStartWipUrl =
         "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/{WipId}/start";
 
+    public const string DefaultAutoAssembleWipUrl =
+        "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/{WipId}/autoAssemble";
+
     public const string WipIdPlaceholder = "{WipId}";
 
     public const string StartWipResourceName = "screw";
 
     public JemsConfiguration(string user, string password, string signInUrl)
-        : this(user, password, signInUrl, DefaultGetWipUrl, DefaultRouteStep, DefaultStartWipUrl)
+        : this(user, password, signInUrl, DefaultGetWipUrl, DefaultRouteStep, DefaultStartWipUrl, DefaultAutoAssembleWipUrl)
     {
     }
 
     public JemsConfiguration(string user, string password, string signInUrl, string getWipUrl)
-        : this(user, password, signInUrl, getWipUrl, DefaultRouteStep, DefaultStartWipUrl)
+        : this(user, password, signInUrl, getWipUrl, DefaultRouteStep, DefaultStartWipUrl, DefaultAutoAssembleWipUrl)
     {
     }
 
     public JemsConfiguration(string user, string password, string signInUrl, string getWipUrl, string routeStep)
-        : this(user, password, signInUrl, getWipUrl, routeStep, DefaultStartWipUrl)
+        : this(user, password, signInUrl, getWipUrl, routeStep, DefaultStartWipUrl, DefaultAutoAssembleWipUrl)
+    {
+    }
+
+    public JemsConfiguration(
+        string user,
+        string password,
+        string signInUrl,
+        string getWipUrl,
+        string routeStep,
+        string startWipUrl)
+        : this(user, password, signInUrl, getWipUrl, routeStep, startWipUrl, DefaultAutoAssembleWipUrl)
     {
     }
 
     public static JemsConfiguration CreateDefault() =>
-        new(string.Empty, string.Empty, DefaultSignInUrl, DefaultGetWipUrl, DefaultRouteStep, DefaultStartWipUrl);
+        new(
+            string.Empty,
+            string.Empty,
+            DefaultSignInUrl,
+            DefaultGetWipUrl,
+            DefaultRouteStep,
+            DefaultStartWipUrl,
+            DefaultAutoAssembleWipUrl);
 
     public static bool IsValidSignInUrl(string? url) => IsValidHttpUrl(url);
 
     public static bool IsValidGetWipUrl(string? url) => IsValidHttpUrl(url);
 
-    public static bool IsValidStartWipUrl(string? url)
+    public static bool IsValidStartWipUrl(string? url) => IsValidWipActionUrl(url);
+
+    public static bool IsValidAutoAssembleWipUrl(string? url) => IsValidWipActionUrl(url);
+
+    public static bool IsValidWipActionUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -133,22 +159,22 @@ public sealed record JemsConfiguration(
         Uri.EscapeDataString(serialNumber ?? string.Empty);
 
     /// <summary>
-    /// Puts the current WipId textbox into startWipUrl. Replaces {WipId} (any case).
+    /// Puts the current WipId textbox into a JEMS WIP action URL. Replaces {WipId} (any case).
     /// Digits stay unescaped. Do not log the value.
     /// </summary>
-    public static string WithWipId(string startWipUrl, string wipId)
+    public static string WithWipId(string wipActionUrl, string wipId)
     {
-        if (!IsValidStartWipUrl(startWipUrl))
+        if (!IsValidWipActionUrl(wipActionUrl))
         {
-            throw new ArgumentException("startWipUrl must be an absolute http or https URL.", nameof(startWipUrl));
+            throw new ArgumentException("URL must be an absolute http or https URL with {WipId}.", nameof(wipActionUrl));
         }
 
-        var url = startWipUrl.Trim();
+        var url = wipActionUrl.Trim();
         var encoded = Uri.EscapeDataString((wipId ?? string.Empty).Trim());
         var index = url.IndexOf(WipIdPlaceholder, StringComparison.OrdinalIgnoreCase);
         if (index < 0)
         {
-            throw new ArgumentException("startWipUrl must contain {WipId}.", nameof(startWipUrl));
+            throw new ArgumentException("URL must contain {WipId}.", nameof(wipActionUrl));
         }
 
         return url[..index] + encoded + url[(index + WipIdPlaceholder.Length)..];
@@ -208,6 +234,11 @@ public sealed record JemsConfiguration(
         if (!IsValidStartWipUrl(StartWipUrl))
         {
             errors.Add("startWipUrl must be an absolute http or https URL with {WipId}.");
+        }
+
+        if (!IsValidAutoAssembleWipUrl(AutoAssembleWipUrl))
+        {
+            errors.Add("autoAssembleWipUrl must be an absolute http or https URL with {WipId}.");
         }
 
         return errors;

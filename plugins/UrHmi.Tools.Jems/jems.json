@@ -4,5 +4,6 @@
   "signInUrl": "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/user/signin",
   "getWipUrl": "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/GetWipInformationBySerialNumber?SiteName=St.%20Petersburg&SerialNumber=",
   "startWipUrl": "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/{WipId}/start",
+  "autoAssembleWipUrl": "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/{WipId}/autoAssemble",
   "RouteStep": "SCREW ASSY 10"
 }
