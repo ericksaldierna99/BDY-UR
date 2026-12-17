@@ -255,6 +255,34 @@ public sealed class JemsViewModelTests
     }
 
     [Fact]
+    public void StartWip_is_enabled_and_does_not_call_jems()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient();
+            using var sut = new JemsViewModel(
+                new FakeHost(),
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            Assert.True(sut.StartWipCommand.CanExecute(null));
+            sut.StartWipCommand.Execute(null);
+
+            Assert.Equal(string.Empty, sut.StartWipAnswer);
+            Assert.Equal(0, auth.GetWipCalls);
+            Assert.Null(auth.LastSignInUrl);
+            Assert.Null(auth.LastGetWipUrl);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task GetInfo_command_fires_when_busy_and_shows_empty_http_body()
     {
         var previous = SynchronizationContext.Current;

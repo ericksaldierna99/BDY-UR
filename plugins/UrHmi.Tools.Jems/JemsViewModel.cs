@@ -85,6 +85,10 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     [ObservableProperty]
     private string _getInfoAnswer = string.Empty;
 
+    /// <summary>Start Wip answer box. Empty until Erick provides the API.</summary>
+    [ObservableProperty]
+    private string _startWipAnswer = string.Empty;
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LogInCommand))]
     private bool _isBusy;
@@ -114,6 +118,12 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         }
 
         _userToken = string.Empty;
+    }
+
+    /// <summary>UI placeholder. Do not call JEMS until the Start Wip URL is provided.</summary>
+    [RelayCommand]
+    private void StartWip()
+    {
     }
 
     [RelayCommand(CanExecute = nameof(CanLogIn))]

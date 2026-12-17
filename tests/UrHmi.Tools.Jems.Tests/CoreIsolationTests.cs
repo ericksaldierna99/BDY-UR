@@ -87,9 +87,20 @@ public sealed class CoreIsolationTests
         Assert.Contains("Binding GetInfoAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"GetInfoLeft\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Height=\"{Binding ActualHeight, ElementName=GetInfoLeft}\"", xaml, StringComparison.Ordinal);
-        var getInfoBox = xaml[xaml.IndexOf("x:Name=\"GetInfoLeft\"", StringComparison.Ordinal)..];
+        var getInfoBox = xaml[
+            xaml.IndexOf("x:Name=\"GetInfoLeft\"", StringComparison.Ordinal)..
+            xaml.IndexOf("x:Name=\"StartWipLeft\"", StringComparison.Ordinal)];
         Assert.Contains("VerticalScrollBarVisibility=\"Auto\"", getInfoBox, StringComparison.Ordinal);
         Assert.Contains("HorizontalScrollBarVisibility=\"Auto\"", getInfoBox, StringComparison.Ordinal);
+        Assert.Contains("Content=\"Start Wip\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding StartWipCommand}\"", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Click=\"StartWip", xaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"StartWipLeft\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Height=\"{Binding ActualHeight, ElementName=StartWipLeft}\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding StartWipAnswer, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("startWipUrl", pluginJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("StartWipUrl", viewModel, StringComparison.Ordinal);
+        Assert.DoesNotContain("StartWipUrl", client, StringComparison.Ordinal);
         Assert.DoesNotContain("RouteStep", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("InQueueRouteStepName", xaml, StringComparison.Ordinal);
         Assert.Contains("MessageBox.Show(message)", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "MessageBoxJemsPrompt.cs")), StringComparison.Ordinal);
