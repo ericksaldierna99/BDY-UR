@@ -31,9 +31,11 @@ public sealed class ScrewingDatabaseToolModuleTests
         using var vm = Assert.IsType<ScrewingDatabaseViewModel>(module.CreateViewModel(new FakeHost()));
 
         Assert.Equal("Screwing Database", vm.Title);
-        Assert.Empty(vm.Rows);
+        var sample = Assert.Single(vm.Rows);
+        Assert.Equal("TEST", sample.SerialNumber);
+        Assert.All(sample.Screws, cell => Assert.True(cell.HasResult));
         var row = vm.RecordScrew("SN-1", 1, 1.5, 90, 4);
-        Assert.Same(row, Assert.Single(vm.Rows));
+        Assert.Equal(2, vm.Rows.Count);
         Assert.Equal("1.50 Nm", row.Screws[0].TorqueText);
     }
 
@@ -45,7 +47,10 @@ public sealed class ScrewingDatabaseToolModuleTests
 
         module.AttachHost(host);
 
-        Assert.Empty(module.Log.Rows);
+        var sample = Assert.Single(module.Log.Rows);
+        Assert.Equal("TEST", sample.SerialNumber);
+        Assert.Equal(17, sample.Screws.Count);
+        Assert.All(sample.Screws, cell => Assert.True(cell.HasResult));
     }
 }
 

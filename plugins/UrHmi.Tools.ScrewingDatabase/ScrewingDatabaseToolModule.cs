@@ -13,6 +13,11 @@ public sealed class ScrewingDatabaseToolModule : IToolModule
     private readonly ScrewingLog _log = new();
     private ScrewingCycleRecorder? _recorder;
 
+    public ScrewingDatabaseToolModule()
+    {
+        _log.SeedTestRow();
+    }
+
     public string Id => ModuleId;
 
     public string DisplayName => DisplayNameValue;

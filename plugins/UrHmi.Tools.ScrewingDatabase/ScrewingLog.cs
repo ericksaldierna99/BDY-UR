@@ -5,6 +5,8 @@ namespace UrHmi.Tools.ScrewingDatabase;
 /// </summary>
 public sealed class ScrewingLog
 {
+    public const string SampleSerialNumber = "TEST";
+
     private readonly object _gate = new();
     private readonly List<ScrewingRowViewModel> _rows = [];
     private readonly Dictionary<string, ScrewingRowViewModel> _bySerial = new(StringComparer.Ordinal);
@@ -66,6 +68,32 @@ public sealed class ScrewingLog
         row.RecordScrew(screwNumber, torqueNm, angleDeg, depthMm);
         Publish();
         return row;
+    }
+
+    /// <summary>
+    /// One visible sample row, SN exactly TEST, random torque/angle/depth on screws 1–17.
+    /// Idempotent: does not replace an existing TEST row.
+    /// </summary>
+    public ScrewingRowViewModel SeedTestRow(Random? random = null)
+    {
+        lock (_gate)
+        {
+            if (_bySerial.TryGetValue(SampleSerialNumber, out var existing))
+            {
+                return existing;
+            }
+        }
+
+        random ??= Random.Shared;
+        for (var i = 1; i <= ScrewingDatabaseToolModule.ScrewCount; i++)
+        {
+            var torqueNm = Math.Round(1.70 + random.NextDouble() * 0.20, 2);
+            var angleDeg = random.Next(700, 731);
+            var depthMm = Math.Round(4.00 + random.NextDouble() * 0.20, 2);
+            RecordScrew(SampleSerialNumber, i, torqueNm, angleDeg, depthMm);
+        }
+
+        return EnsureRow(SampleSerialNumber);
     }
 
     private void Publish()

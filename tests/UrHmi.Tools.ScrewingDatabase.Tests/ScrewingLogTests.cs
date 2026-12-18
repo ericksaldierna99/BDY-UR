@@ -38,4 +38,27 @@ public sealed class ScrewingLogTests
         Assert.Same(row, Assert.Single(log.Rows));
         Assert.All(row.Screws, cell => Assert.False(cell.HasResult));
     }
+
+    [Fact]
+    public void SeedTestRow_adds_one_row_named_TEST_with_seventeen_random_screws()
+    {
+        var log = new ScrewingLog();
+
+        var row = log.SeedTestRow(new Random(1));
+        var again = log.SeedTestRow(new Random(2));
+
+        Assert.Same(row, again);
+        Assert.Same(row, Assert.Single(log.Rows));
+        Assert.Equal("TEST", row.SerialNumber);
+        Assert.Equal(ScrewingLog.SampleSerialNumber, row.SerialNumber);
+        Assert.Equal(17, row.Screws.Count);
+        Assert.All(row.Screws, cell =>
+        {
+            Assert.True(cell.HasResult);
+            Assert.EndsWith(" Nm", cell.TorqueText);
+            Assert.EndsWith(" °", cell.AngleText);
+            Assert.EndsWith(" mm", cell.DepthText);
+        });
+        Assert.NotEqual(row.Screws[0].TorqueText, row.Screws[1].TorqueText);
+    }
 }
