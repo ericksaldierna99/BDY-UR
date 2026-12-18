@@ -134,10 +134,7 @@ public sealed class RobotSnapshotAggregator
             _tcpSpeed = TimedValue<double>.Live(magnitude, now);
         }
 
-        if (TryGetUInt(frame, DefaultRtdeOutputs.OutputBitRegisters0To31, out var outputBits))
-        {
-            _outputBitRegisters = TimedValue<uint>.Live(outputBits, now);
-        }
+        ApplyOutputBitRegisters(frame, now);
 
         RefreshActiveFault(now);
     }
@@ -204,6 +201,34 @@ public sealed class RobotSnapshotAggregator
         _activeFault = new TimedValue<string>(fault, stamp, Freshness.Live);
     }
 
+    private void ApplyOutputBitRegisters(RtdeFrame frame, DateTimeOffset now)
+    {
+        var bits = _outputBitRegisters.LastValidUtc is null ? 0u : _outputBitRegisters.Value;
+        var touched = false;
+        if (TryGetUInt(frame, DefaultRtdeOutputs.OutputBitRegisters0To31, out var packed))
+        {
+            bits = packed;
+            touched = true;
+        }
+
+        if (TryGetBool(frame, DefaultRtdeOutputs.OutputBitRegister2, out var success))
+        {
+            bits = success ? bits | (1u << 2) : bits & ~(1u << 2);
+            touched = true;
+        }
+
+        if (TryGetBool(frame, DefaultRtdeOutputs.OutputBitRegister3, out var failed))
+        {
+            bits = failed ? bits | (1u << 3) : bits & ~(1u << 3);
+            touched = true;
+        }
+
+        if (touched)
+        {
+            _outputBitRegisters = TimedValue<uint>.Live(bits, now);
+        }
+    }
+
     private bool RtdeOwns(string key) => _rtdeKeys.Contains(key);
 
     private static TimedValue<string> Age(
@@ -261,6 +286,39 @@ public sealed class RobotSnapshotAggregator
                 return true;
             case int i when i >= 0:
                 value = (uint)i;
+                return true;
+            case ulong ul when ul <= uint.MaxValue:
+                value = (uint)ul;
+                return true;
+            case long l when l >= 0 && l <= uint.MaxValue:
+                value = (uint)l;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static bool TryGetBool(RtdeFrame frame, string key, out bool value)
+    {
+        value = default;
+        if (!frame.Values.TryGetValue(key, out var raw) || raw is null)
+        {
+            return false;
+        }
+
+        switch (raw)
+        {
+            case bool b:
+                value = b;
+                return true;
+            case byte by:
+                value = by != 0;
+                return true;
+            case uint u:
+                value = u != 0;
+                return true;
+            case int i:
+                value = i != 0;
                 return true;
             default:
                 return false;

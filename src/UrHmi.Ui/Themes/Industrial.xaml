@@ -321,16 +321,18 @@
   </Style>
 
   <Style x:Key="OverlayScrewSuccessBoxStyle" TargetType="Border" BasedOn="{StaticResource OverlaySignalBoxStyle}">
+    <Setter Property="BorderBrush" Value="{StaticResource Brush.CommsLoss}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding ScrewSuccessActive}" Value="True">
+      <DataTrigger Binding="{Binding DataContext.ScrewSuccessActive, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Normal}" />
       </DataTrigger>
     </Style.Triggers>
   </Style>
 
   <Style x:Key="OverlayScrewFailedBoxStyle" TargetType="Border" BasedOn="{StaticResource OverlaySignalBoxStyle}">
+    <Setter Property="BorderBrush" Value="{StaticResource Brush.CommsLoss}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding ScrewFailedActive}" Value="True">
+      <DataTrigger Binding="{Binding DataContext.ScrewFailedActive, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Fault}" />
       </DataTrigger>
     </Style.Triggers>

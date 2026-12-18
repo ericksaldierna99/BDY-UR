@@ -11,6 +11,18 @@ public sealed class ScrewOverlayGpboTests
     {
         Assert.Equal("output_bit_registers0_to_31", DefaultRtdeOutputs.OutputBitRegisters0To31);
         Assert.Contains(DefaultRtdeOutputs.OutputBitRegisters0To31, DefaultRtdeOutputs.Keys);
+        Assert.Equal("output_bit_register_2", DefaultRtdeOutputs.OutputBitRegister2);
+        Assert.Equal("output_bit_register_3", DefaultRtdeOutputs.OutputBitRegister3);
+        var recipes = DefaultRtdeOutputs.CreateRecipeCandidates("default");
+        Assert.Equal(3, recipes.Count);
+        Assert.Contains(DefaultRtdeOutputs.OutputBitRegisters0To31, recipes[0].OutputKeys);
+        Assert.DoesNotContain(DefaultRtdeOutputs.OutputBitRegister2, recipes[0].OutputKeys);
+        Assert.Contains(DefaultRtdeOutputs.OutputBitRegister2, recipes[1].OutputKeys);
+        Assert.Contains(DefaultRtdeOutputs.OutputBitRegister3, recipes[1].OutputKeys);
+        Assert.DoesNotContain(DefaultRtdeOutputs.OutputBitRegisters0To31, recipes[2].OutputKeys);
+        Assert.True(DefaultRtdeOutputs.NegotiatedScrewRegisters([DefaultRtdeOutputs.OutputBitRegisters0To31]));
+        Assert.True(DefaultRtdeOutputs.NegotiatedScrewRegisters([DefaultRtdeOutputs.OutputBitRegister2]));
+        Assert.False(DefaultRtdeOutputs.NegotiatedScrewRegisters([DefaultRtdeOutputs.ActualTcpPose]));
         Assert.Equal(2, ScrewOverlayGpbo.SuccessBit);
         Assert.Equal(3, ScrewOverlayGpbo.FailedBit);
 

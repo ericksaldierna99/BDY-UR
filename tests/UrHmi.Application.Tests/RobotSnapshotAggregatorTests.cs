@@ -185,6 +185,50 @@ public sealed class RobotSnapshotAggregatorTests
         Assert.False(ScrewOverlayGpbo.FailedActive(after.OutputBitRegisters0To31));
     }
 
+    [Fact]
+    public void Individual_bool_registers_2_and_3_merge_into_gpbo_bits()
+    {
+        var aggregator = new RobotSnapshotAggregator();
+        var now = DateTimeOffset.UtcNow;
+        aggregator.SetRtdeKeys([DefaultRtdeOutputs.OutputBitRegister2, DefaultRtdeOutputs.OutputBitRegister3]);
+        aggregator.SetRtdeHealth(Connected(ChannelIds.RobotRtde, now));
+        aggregator.ApplyRtdeFrame(Frame(now, new Dictionary<string, object?>
+        {
+            [DefaultRtdeOutputs.OutputBitRegister2] = true,
+            [DefaultRtdeOutputs.OutputBitRegister3] = false
+        }));
+
+        var snapshot = aggregator.Build(now, DashboardStale, RtdeStale);
+        Assert.True(ScrewOverlayGpbo.SuccessActive(snapshot.OutputBitRegisters0To31));
+        Assert.False(ScrewOverlayGpbo.FailedActive(snapshot.OutputBitRegisters0To31));
+
+        aggregator.ApplyRtdeFrame(Frame(now.AddMilliseconds(10), new Dictionary<string, object?>
+        {
+            [DefaultRtdeOutputs.OutputBitRegister2] = false,
+            [DefaultRtdeOutputs.OutputBitRegister3] = true
+        }));
+        snapshot = aggregator.Build(now.AddMilliseconds(10), DashboardStale, RtdeStale);
+        Assert.False(ScrewOverlayGpbo.SuccessActive(snapshot.OutputBitRegisters0To31));
+        Assert.True(ScrewOverlayGpbo.FailedActive(snapshot.OutputBitRegisters0To31));
+    }
+
+    [Fact]
+    public void Packed_uint32_accepts_ulong_payload()
+    {
+        var aggregator = new RobotSnapshotAggregator();
+        var now = DateTimeOffset.UtcNow;
+        aggregator.SetRtdeKeys([DefaultRtdeOutputs.OutputBitRegisters0To31]);
+        aggregator.SetRtdeHealth(Connected(ChannelIds.RobotRtde, now));
+        aggregator.ApplyRtdeFrame(Frame(now, new Dictionary<string, object?>
+        {
+            [DefaultRtdeOutputs.OutputBitRegisters0To31] = (ulong)(1u << 2)
+        }));
+
+        var snapshot = aggregator.Build(now, DashboardStale, RtdeStale);
+        Assert.True(ScrewOverlayGpbo.SuccessActive(snapshot.OutputBitRegisters0To31));
+        Assert.False(ScrewOverlayGpbo.FailedActive(snapshot.OutputBitRegisters0To31));
+    }
+
     private static ChannelHealth Connected(string channelId, DateTimeOffset now) =>
         new(channelId, LinkState.Connected, now, TimeSpan.Zero, null);
 

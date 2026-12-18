@@ -269,10 +269,56 @@ public sealed class RobotTelemetryService : IHostedService, IRobotTelemetry, IRo
         }
     }
 
+    private async Task ConnectRtdeAsync(
+        string host,
+        IReadOnlyList<RtdeRecipe> recipes,
+        CancellationToken cancellationToken)
+    {
+        Exception? last = null;
+        for (var i = 0; i < recipes.Count; i++)
+        {
+            var recipe = recipes[i];
+            var lastCandidate = i == recipes.Count - 1;
+            try
+            {
+                await _rtde.ConnectAsync(host, _configuration.Robot.Rtde.Port, recipe, cancellationToken)
+                    .ConfigureAwait(false);
+                if (lastCandidate || DefaultRtdeOutputs.NegotiatedScrewRegisters(_rtde.NegotiatedKeys))
+                {
+                    return;
+                }
+
+                _logger.LogWarning(
+                    "RTDE recipe did not negotiate GPbo keys (rejected: {Rejected}). Trying the next recipe.",
+                    _rtde.RejectedKeys.Count == 0 ? "(none)" : string.Join(", ", _rtde.RejectedKeys));
+                await _rtde.DisconnectAsync().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+                _logger.LogWarning(ex, "RTDE SETUP_OUTPUTS recipe with {KeyCount} key(s) failed.", recipe.OutputKeys.Count);
+                try
+                {
+                    await _rtde.DisconnectAsync().ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Next candidate reconnects on a fresh socket.
+                }
+            }
+        }
+
+        throw last ?? new InvalidOperationException("RTDE connect did not negotiate an output recipe.");
+    }
+
     private async Task RtdeLoopAsync(string host, CancellationToken cancellationToken)
     {
         var attempt = 0;
-        var recipe = DefaultRtdeOutputs.CreateRecipe(_configuration.Robot.Rtde.RecipeId);
+        var recipes = DefaultRtdeOutputs.CreateRecipeCandidates(_configuration.Robot.Rtde.RecipeId);
         while (!cancellationToken.IsCancellationRequested)
         {
             try
@@ -282,8 +328,7 @@ public sealed class RobotTelemetryService : IHostedService, IRobotTelemetry, IRo
                     _rtde.Health.WithLink(attempt > 0 ? LinkState.Reconnecting : LinkState.Connecting),
                     _rtdeRetrying));
                 Publish(DateTimeOffset.UtcNow);
-                await _rtde.ConnectAsync(host, _configuration.Robot.Rtde.Port, recipe, cancellationToken)
-                    .ConfigureAwait(false);
+                await ConnectRtdeAsync(host, recipes, cancellationToken).ConfigureAwait(false);
                 attempt = 0;
                 _rtdeRetrying = false;
                 _aggregator.SetRtdeKeys(_rtde.NegotiatedKeys);

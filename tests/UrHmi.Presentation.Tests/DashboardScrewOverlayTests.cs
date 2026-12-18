@@ -108,6 +108,9 @@ public sealed class DashboardScrewOverlayTests
         Assert.Contains("{Binding ScrewFailedText}", xaml, StringComparison.Ordinal);
         Assert.Contains("OverlayScrewSuccessBoxStyle", xaml, StringComparison.Ordinal);
         Assert.Contains("OverlayScrewFailedBoxStyle", xaml, StringComparison.Ordinal);
+        var styles = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Ui", "Themes", "Industrial.xaml"));
+        Assert.Contains("DataContext.ScrewSuccessActive, RelativeSource={RelativeSource AncestorType=UserControl}", styles, StringComparison.Ordinal);
+        Assert.Contains("DataContext.ScrewFailedActive, RelativeSource={RelativeSource AncestorType=UserControl}", styles, StringComparison.Ordinal);
         Assert.DoesNotContain("ScrewSuccess", keys, StringComparison.Ordinal);
         Assert.DoesNotContain("ScrewFailed", keys, StringComparison.Ordinal);
         Assert.DoesNotContain("screw.success", hmiJson, StringComparison.OrdinalIgnoreCase);
