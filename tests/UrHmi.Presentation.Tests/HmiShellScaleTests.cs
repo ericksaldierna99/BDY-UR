@@ -30,6 +30,7 @@ public sealed class HmiShellScaleTests
         Assert.Contains("OnNavMouseDoubleClick", xaml, StringComparison.Ordinal);
         Assert.Contains("OnNavMouseDoubleClick", code, StringComparison.Ordinal);
         Assert.Contains("ToggleDashboardFullscreenCommand", code, StringComparison.Ordinal);
+        Assert.Contains("DashboardModuleId", code, StringComparison.Ordinal);
         Assert.DoesNotContain("Key.Escape", code, StringComparison.Ordinal);
         Assert.DoesNotContain("SETUP_INPUTS", scale, StringComparison.Ordinal);
     }

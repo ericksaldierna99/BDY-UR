@@ -40,15 +40,30 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public void Leaving_dashboard_exits_fullscreen()
+    public void Navigating_away_keeps_fullscreen_until_dashboard_toggle()
     {
+        var dashboard = new StubModule("dashboard", "Dashboard");
+        var jems = new StubModule("jems", "JEMS");
+        var tools = new StubModule("tools", "Tools");
         var settings = new StubModule("settings", "Settings");
-        using var sut = new Host(new StubModule("dashboard", "Dashboard"), settings);
+        var screwing = new StubModule("screwing-database", "Screwing Database");
+        using var sut = new Host(dashboard, jems, tools, settings, screwing);
 
         sut.Vm.ToggleDashboardFullscreenCommand.Execute(null);
         Assert.True(sut.Vm.IsDashboardFullscreen);
 
-        sut.Vm.CurrentModule = settings;
+        foreach (var module in new[] { jems, tools, settings, screwing })
+        {
+            sut.Vm.CurrentModule = module;
+            Assert.True(sut.Vm.IsDashboardFullscreen);
+            Assert.False(sut.Vm.ToggleDashboardFullscreenCommand.CanExecute(null));
+            sut.Vm.ToggleDashboardFullscreenCommand.Execute(null);
+            Assert.True(sut.Vm.IsDashboardFullscreen);
+        }
+
+        sut.Vm.CurrentModule = dashboard;
+        Assert.True(sut.Vm.IsDashboardFullscreen);
+        sut.Vm.ToggleDashboardFullscreenCommand.Execute(null);
         Assert.False(sut.Vm.IsDashboardFullscreen);
     }
 

@@ -66,11 +66,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnCurrentModuleChanged(IWorkspaceModule? value)
     {
-        if (!CanToggleDashboardFullscreen())
-        {
-            IsDashboardFullscreen = false;
-        }
-
         CurrentViewModel = value?.CreateViewModel();
     }
 }
