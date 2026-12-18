@@ -258,24 +258,42 @@ public sealed class RobotJogService : IRobotJogService
     public async Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        var home = ResolveHome();
-        if (home is null)
+        if (!TryBuildHomeMove(out var script, out var fail))
         {
-            return JogResult.Fail(
-                $"Save Position {_configuration.Process.HomeSlot} as Home or set process.home in hmi.json.");
+            return fail;
         }
 
         try
         {
-            var script = home.Joints is { } joints
-                ? UrScriptCommands.MoveJ(joints)
-                : UrScriptCommands.MoveL(home.Tcp!);
             await _urScript.SendAsync(script, cancellationToken).ConfigureAwait(false);
             return JogResult.Ok("Moving to Home.");
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "URScript Home move failed.");
+            return JogResult.Fail(ex.Message);
+        }
+    }
+
+    public async Task<JogResult> LiftBaseZThenGoHomeAsync(
+        RobotSnapshot snapshot,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!TryBuildHomeMove(out var homeMove, out var fail))
+        {
+            return fail;
+        }
+
+        try
+        {
+            var script = UrScriptCommands.LiftBaseZThen(UrScriptCommands.ResetLiftBaseZMeters, homeMove);
+            await _urScript.SendAsync(script, cancellationToken).ConfigureAwait(false);
+            return JogResult.Ok("Lifting Z +0.400 m in base, then Home.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "URScript Reset Z-lift then Home failed.");
             return JogResult.Fail(ex.Message);
         }
     }
@@ -405,6 +423,24 @@ public sealed class RobotJogService : IRobotJogService
             _logger.LogWarning(ex, "Dashboard Server connect to {Host}:{Port} for stop failed.", host, port);
             return JogResult.Fail($"Dashboard Server {host}:{port} stop failed: {ex.Message}");
         }
+    }
+
+    private bool TryBuildHomeMove(out string script, out JogResult fail)
+    {
+        var home = ResolveHome();
+        if (home is null)
+        {
+            script = string.Empty;
+            fail = JogResult.Fail(
+                $"Save Position {_configuration.Process.HomeSlot} as Home or set process.home in hmi.json.");
+            return false;
+        }
+
+        script = home.Joints is { } joints
+            ? UrScriptCommands.MoveJ(joints)
+            : UrScriptCommands.MoveL(home.Tcp!);
+        fail = JogResult.Ok("home");
+        return true;
     }
 
     private HomePose? ResolveHome()

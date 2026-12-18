@@ -235,6 +235,34 @@ public sealed class RobotJogServiceTests
     }
 
     [Fact]
+    public async Task Lift_base_z_then_home_sends_one_urscript_program()
+    {
+        var home = new JointPose(0.1, -1.5, 1.5, -1.5, -1.5, 0);
+        var sut = CreateSut(
+            out var urScript,
+            out _,
+            out _,
+            configuration: HmiConfiguration.CreateDefault() with
+            {
+                Process = HmiConfiguration.CreateDefault().Process with
+                {
+                    Home = new HomePose(home, null)
+                }
+            });
+
+        var result = await sut.LiftBaseZThenGoHomeAsync(Snapshot(LinkState.Connected, LinkState.Connected));
+
+        Assert.True(result.Succeeded);
+        Assert.Single(urScript.Sent);
+        var script = urScript.Sent[0];
+        Assert.Contains("get_actual_tcp_pose()", script, StringComparison.Ordinal);
+        Assert.Contains("pose[2] = pose[2] + 0.400", script, StringComparison.Ordinal);
+        Assert.Contains("movej(", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("pose_trans", script, StringComparison.Ordinal);
+        Assert.Contains("base", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Go_home_fails_when_no_pose_is_configured()
     {
         var sut = CreateSut(out var urScript, out _, out _);

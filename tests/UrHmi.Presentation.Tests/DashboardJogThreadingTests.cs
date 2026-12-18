@@ -220,6 +220,11 @@ public sealed class DashboardJogThreadingTests
         public Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
             Task.FromResult(JogResult.Ok("Moving to Home."));
 
+        public Task<JogResult> LiftBaseZThenGoHomeAsync(
+            RobotSnapshot snapshot,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("Lifting Z +0.400 m in base, then Home."));
+
         public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
         {
             IsFreedriveActive = true;

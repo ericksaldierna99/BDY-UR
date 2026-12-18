@@ -30,6 +30,13 @@ public interface IRobotJogService
     /// </summary>
     Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// After Initialize on Reset: lift TCP by <see cref="UrScriptCommands.ResetLiftBaseZMeters"/>
+    /// in robot <b>base Z</b> (XY and orientation unchanged), then Home.
+    /// One URScript program on 30002 so Home cannot preempt the lift.
+    /// </summary>
+    Task<JogResult> LiftBaseZThenGoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
+
     bool IsFreedriveActive { get; }
 
     Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);

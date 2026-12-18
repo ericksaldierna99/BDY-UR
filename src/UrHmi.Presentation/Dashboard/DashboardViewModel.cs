@@ -588,7 +588,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(init.Message)).ConfigureAwait(false);
         }
 
-        var home = await _jog.GoHomeAsync(snapshot).ConfigureAwait(false);
+        var home = await _jog.LiftBaseZThenGoHomeAsync(snapshot).ConfigureAwait(false);
         if (!home.Succeeded)
         {
             await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(home.Message)).ConfigureAwait(false);

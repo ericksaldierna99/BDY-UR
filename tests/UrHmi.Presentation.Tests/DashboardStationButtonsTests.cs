@@ -64,7 +64,7 @@ public sealed class DashboardStationButtonsTests
     }
 
     [Fact]
-    public async Task Reset_always_stops_initializes_and_goes_home()
+    public async Task Reset_always_stops_initializes_lifts_z_and_goes_home()
     {
         var plc = new RecordingPlcTelemetry(Snapshot(running: false));
         var jog = new RecordingJog();
@@ -75,7 +75,7 @@ public sealed class DashboardStationButtonsTests
 
         var write = Assert.Single(plc.Writes);
         Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonReset]);
-        Assert.Equal(["stop", "initialize", "home"], jog.Actions);
+        Assert.Equal(["stop", "initialize", "lift-home"], jog.Actions);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class DashboardStationButtonsTests
         await sut.ResetStationCommand.ExecuteAsync(null);
 
         Assert.Equal(true, Assert.Single(plc.Writes).Tags[PlcLogicalKeys.ButtonReset]);
-        Assert.Equal(["stop", "initialize", "home"], jog.Actions);
+        Assert.Equal(["stop", "initialize", "lift-home"], jog.Actions);
     }
 
     [Fact]
@@ -292,6 +292,14 @@ public sealed class DashboardStationButtonsTests
         {
             Actions.Add("home");
             return Task.FromResult(JogResult.Ok("Moving to Home."));
+        }
+
+        public Task<JogResult> LiftBaseZThenGoHomeAsync(
+            RobotSnapshot snapshot,
+            CancellationToken cancellationToken = default)
+        {
+            Actions.Add("lift-home");
+            return Task.FromResult(JogResult.Ok("Lifting Z +0.400 m in base, then Home."));
         }
 
         public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
