@@ -29,4 +29,25 @@ public static class HmiShellScale
         window.Width = width;
         window.Height = height;
     }
+
+    public static void EnterFullscreen(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        window.MaxWidth = double.PositiveInfinity;
+        window.MaxHeight = double.PositiveInfinity;
+        window.WindowStyle = WindowStyle.None;
+        window.ResizeMode = ResizeMode.NoResize;
+        window.WindowState = WindowState.Maximized;
+    }
+
+    public static void ExitFullscreen(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        window.WindowState = WindowState.Normal;
+        window.WindowStyle = WindowStyle.SingleBorderWindow;
+        window.ResizeMode = ResizeMode.CanResize;
+        ApplyWindowSize(window);
+    }
 }

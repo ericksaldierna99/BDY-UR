@@ -24,6 +24,13 @@ public sealed class HmiShellScaleTests
         Assert.Contains("TargetWidth = 1920", scale, StringComparison.Ordinal);
         Assert.Contains("TargetHeight = 1080", scale, StringComparison.Ordinal);
         Assert.Contains("SystemParameters.WorkArea", scale, StringComparison.Ordinal);
+        Assert.Contains("EnterFullscreen", scale, StringComparison.Ordinal);
+        Assert.Contains("ExitFullscreen", scale, StringComparison.Ordinal);
+        Assert.Contains("WindowStyle.None", scale, StringComparison.Ordinal);
+        Assert.Contains("OnNavMouseDoubleClick", xaml, StringComparison.Ordinal);
+        Assert.Contains("OnNavMouseDoubleClick", code, StringComparison.Ordinal);
+        Assert.Contains("ToggleDashboardFullscreenCommand", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("Key.Escape", code, StringComparison.Ordinal);
         Assert.DoesNotContain("SETUP_INPUTS", scale, StringComparison.Ordinal);
     }
 

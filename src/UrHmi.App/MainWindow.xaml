@@ -32,7 +32,8 @@
                  ItemsSource="{Binding Modules}"
                  SelectedItem="{Binding CurrentModule}"
                  Style="{DynamicResource NavListBoxStyle}"
-                 ItemContainerStyle="{DynamicResource NavItemStyle}">
+                 ItemContainerStyle="{DynamicResource NavItemStyle}"
+                 MouseDoubleClick="OnNavMouseDoubleClick">
           <ListBox.ItemsPanel>
             <ItemsPanelTemplate>
               <UniformGrid Columns="1" />
