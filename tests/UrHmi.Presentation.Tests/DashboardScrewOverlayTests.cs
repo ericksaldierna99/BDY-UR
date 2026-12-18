@@ -84,6 +84,40 @@ public sealed class DashboardScrewOverlayTests
     }
 
     [Fact]
+    public void Screw_success_and_failed_boxes_stay_grey_without_plc_tags()
+    {
+        var tightening = new FeedTightening();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(1)), tightening);
+
+        tightening.Publish(Sample(4.2, 120, 6));
+
+        Assert.Equal("Screw Success", sut.ScrewSuccessText);
+        Assert.Equal("Screw failed", sut.ScrewFailedText);
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        var root = FindRepoRoot();
+        var viewModel = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Presentation", "Dashboard", "DashboardViewModel.cs"));
+        var xaml = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Ui", "Views", "DashboardView.xaml"));
+        var keys = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Plc", "PlcLogicalKeys.cs"));
+        var hmiJson = File.ReadAllText(Path.Combine(root, "src", "UrHmi.App", "hmi.json"));
+        var applyStart = viewModel.IndexOf("private void ApplyScrewOverlay", StringComparison.Ordinal);
+        var applyEnd = viewModel.IndexOf("private void ApplySerialNumber", StringComparison.Ordinal);
+        var apply = viewModel[applyStart..applyEnd];
+        Assert.Contains("{Binding ScrewSuccessText}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding ScrewFailedText}", xaml, StringComparison.Ordinal);
+        Assert.Contains("OverlayScrewSuccessBoxStyle", xaml, StringComparison.Ordinal);
+        Assert.Contains("OverlayScrewFailedBoxStyle", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("ScrewSuccess", keys, StringComparison.Ordinal);
+        Assert.DoesNotContain("ScrewFailed", keys, StringComparison.Ordinal);
+        Assert.DoesNotContain("screw.success", hmiJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("screw.failed", hmiJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ScrewSuccessActive", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("ScrewFailedActive", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("PlcLogicalKeys", apply, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Overlay_does_not_import_screwdriver_types()
     {
         var presentation = typeof(DashboardViewModel).Assembly;
@@ -355,5 +389,21 @@ public sealed class DashboardScrewOverlayTests
         public Unsub(Action dispose) => _dispose = dispose;
 
         public void Dispose() => _dispose();
+    }
+
+    private static string FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "UrHmi.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate UrHmi.slnx from " + AppContext.BaseDirectory);
     }
 }

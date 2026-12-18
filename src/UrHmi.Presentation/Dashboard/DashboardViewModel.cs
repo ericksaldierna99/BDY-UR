@@ -238,6 +238,18 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _depthText = "—";
 
+    /// <summary>UI placeholder. Stays grey until a signal is wired. No PLC tag.</summary>
+    [ObservableProperty]
+    private bool _screwSuccessActive;
+
+    /// <summary>UI placeholder. Stays grey until a signal is wired. No PLC tag.</summary>
+    [ObservableProperty]
+    private bool _screwFailedActive;
+
+    public string ScrewSuccessText => "Screw Success";
+
+    public string ScrewFailedText => "Screw failed";
+
     public string FreedriveButtonText => IsFreedriveActive ? "Disable freedrive" : "Enable freedrive";
 
     public TimeSpan DeleteHoldDuration { get; set; } = TimeSpan.FromSeconds(4);

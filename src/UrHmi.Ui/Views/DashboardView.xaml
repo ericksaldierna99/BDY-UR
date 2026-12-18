@@ -47,6 +47,7 @@
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
               <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <DockPanel LastChildFill="True" Margin="4,0,4,8">
@@ -83,7 +84,23 @@
                          Text="{Binding ScrewTitleText}"
                          VerticalAlignment="Center" />
             </DockPanel>
-            <Viewbox Grid.Row="1" Stretch="Uniform">
+            <Grid Grid.Row="1" Margin="8,0,8,10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Border Style="{DynamicResource OverlayScrewSuccessBoxStyle}">
+                <TextBlock Style="{DynamicResource OverlaySignalLabelStyle}"
+                           Text="{Binding ScrewSuccessText}" />
+              </Border>
+              <Border Grid.Column="2"
+                      Style="{DynamicResource OverlayScrewFailedBoxStyle}">
+                <TextBlock Style="{DynamicResource OverlaySignalLabelStyle}"
+                           Text="{Binding ScrewFailedText}" />
+              </Border>
+            </Grid>
+            <Viewbox Grid.Row="2" Stretch="Uniform">
               <Grid Width="1024" Height="477">
                 <Image Source="pack://application:,,,/UrHmi.Ui;component/Assets/pcb-screws-17.jpg"
                        Stretch="Fill"
