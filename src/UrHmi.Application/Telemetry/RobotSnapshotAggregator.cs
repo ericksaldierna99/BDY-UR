@@ -22,6 +22,7 @@ public sealed class RobotSnapshotAggregator
     private TimedValue<TcpPose> _tcpPosition = TimedValue<TcpPose>.Unavailable();
     private TimedValue<JointPose> _jointPositions = TimedValue<JointPose>.Unavailable();
     private TimedValue<double> _tcpSpeed = TimedValue<double>.Unavailable();
+    private TimedValue<uint> _outputBitRegisters = TimedValue<uint>.Unavailable();
     private FieldSource _robotModeSource;
     private FieldSource _robotStatusSource;
     private FieldSource _programStatusSource;
@@ -133,6 +134,11 @@ public sealed class RobotSnapshotAggregator
             _tcpSpeed = TimedValue<double>.Live(magnitude, now);
         }
 
+        if (TryGetUInt(frame, DefaultRtdeOutputs.OutputBitRegisters0To31, out var outputBits))
+        {
+            _outputBitRegisters = TimedValue<uint>.Live(outputBits, now);
+        }
+
         RefreshActiveFault(now);
     }
 
@@ -148,6 +154,7 @@ public sealed class RobotSnapshotAggregator
         var tcpPosition = _tcpPosition.WithFreshness(now, rtdeStale, rtdeLinkLive);
         var jointPositions = _jointPositions.WithFreshness(now, rtdeStale, rtdeLinkLive);
         var tcpSpeed = _tcpSpeed.WithFreshness(now, rtdeStale, rtdeLinkLive);
+        var outputBitRegisters = _outputBitRegisters.WithFreshness(now, rtdeStale, rtdeLinkLive);
 
         var faultSourceLive = _safetyStatusSource == FieldSource.Rtde ? rtdeLinkLive : dashboardLinkLive;
         var faultTimeout = _safetyStatusSource == FieldSource.Rtde ? rtdeStale : dashboardStale;
@@ -165,7 +172,8 @@ public sealed class RobotSnapshotAggregator
             activeFault.LastValidUtc,
             tcpPosition.LastValidUtc,
             jointPositions.LastValidUtc,
-            tcpSpeed.LastValidUtc);
+            tcpSpeed.LastValidUtc,
+            outputBitRegisters.LastValidUtc);
 
         return new RobotSnapshot(
             now,
@@ -179,7 +187,8 @@ public sealed class RobotSnapshotAggregator
             tcpPosition,
             jointPositions,
             tcpSpeed,
-            lastValid);
+            lastValid,
+            outputBitRegisters);
     }
 
     private void RefreshActiveFault(DateTimeOffset now)

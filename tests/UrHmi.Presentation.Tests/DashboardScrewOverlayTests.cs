@@ -112,9 +112,51 @@ public sealed class DashboardScrewOverlayTests
         Assert.DoesNotContain("ScrewFailed", keys, StringComparison.Ordinal);
         Assert.DoesNotContain("screw.success", hmiJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("screw.failed", hmiJson, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("ScrewSuccessActive", apply, StringComparison.Ordinal);
-        Assert.DoesNotContain("ScrewFailedActive", apply, StringComparison.Ordinal);
+        Assert.Contains("ScrewOverlayGpbo.SuccessActive", apply, StringComparison.Ordinal);
+        Assert.Contains("ScrewOverlayGpbo.FailedActive", apply, StringComparison.Ordinal);
         Assert.DoesNotContain("PlcLogicalKeys", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("SETUP_INPUTS", viewModel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Live_gpbo_bits_drive_success_and_failed_lamps()
+    {
+        var robot = new FeedRobot();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(1)), new FeedTightening(), robot: robot);
+
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.SuccessBit));
+        Assert.True(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.FailedBit));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.True(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits((1u << ScrewOverlayGpbo.SuccessBit) | (1u << ScrewOverlayGpbo.FailedBit)));
+        Assert.True(sut.ScrewSuccessActive);
+        Assert.True(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(0));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+    }
+
+    [Fact]
+    public void Stale_or_unavailable_rtde_bits_stay_grey()
+    {
+        var robot = new FeedRobot();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(1)), new FeedTightening(), robot: robot);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.SuccessBit | 1u << ScrewOverlayGpbo.FailedBit, Freshness.Stale));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.SuccessBit, Freshness.Unavailable));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
     }
 
     [Fact]
@@ -141,9 +183,10 @@ public sealed class DashboardScrewOverlayTests
     private static DashboardViewModel CreateViewModel(
         FeedPlc plc,
         FeedTightening tightening,
-        FeedBarcode? barcode = null) =>
+        FeedBarcode? barcode = null,
+        FeedRobot? robot = null) =>
         new(
-            new StubRobotTelemetry(EmptyRobot()),
+            robot ?? new FeedRobot(),
             plc,
             new StubAlarms(),
             new IdleJog(),
@@ -186,13 +229,20 @@ public sealed class DashboardScrewOverlayTests
             TimedValue<double>.Live(depth, now));
     }
 
-    private static RobotSnapshot EmptyRobot()
+    private static RobotSnapshot EmptyRobot() => RobotWithBits(0, Freshness.Unavailable);
+
+    private static RobotSnapshot RobotWithBits(uint bits, Freshness freshness = Freshness.Live)
     {
         var now = DateTimeOffset.UtcNow;
+        var registers = freshness == Freshness.Unavailable
+            ? TimedValue<uint>.Unavailable()
+            : new TimedValue<uint>(bits, now, freshness);
         return new RobotSnapshot(
             now,
             ChannelHealth.Disconnected(ChannelIds.RobotDashboard),
-            ChannelHealth.Disconnected(ChannelIds.RobotRtde),
+            freshness == Freshness.Unavailable
+                ? ChannelHealth.Disconnected(ChannelIds.RobotRtde)
+                : new ChannelHealth(ChannelIds.RobotRtde, LinkState.Connected, now, TimeSpan.Zero, null),
             TimedValue<string>.Unavailable(),
             TimedValue<string>.Unavailable(),
             TimedValue<string>.Unavailable(),
@@ -201,7 +251,8 @@ public sealed class DashboardScrewOverlayTests
             TimedValue<TcpPose>.Unavailable(),
             TimedValue<JointPose>.Unavailable(),
             TimedValue<double>.Unavailable(),
-            null);
+            freshness == Freshness.Unavailable ? null : now,
+            registers);
     }
 
     private sealed class FeedPlc : IPlcTelemetry, IObservable<PlcSnapshot>
@@ -287,19 +338,28 @@ public sealed class DashboardScrewOverlayTests
         }
     }
 
-    private sealed class StubRobotTelemetry : IRobotTelemetry
+    private sealed class FeedRobot : IRobotTelemetry, IObservable<RobotSnapshot>
     {
-        public StubRobotTelemetry(RobotSnapshot current) => Current = current;
+        private readonly List<IObserver<RobotSnapshot>> _observers = [];
 
-        public RobotSnapshot Current { get; }
+        public RobotSnapshot Current { get; private set; } = EmptyRobot();
 
-        public IObservable<RobotSnapshot> Snapshots { get; } = NeverRobot.Instance;
+        public IObservable<RobotSnapshot> Snapshots => this;
 
-        private sealed class NeverRobot : IObservable<RobotSnapshot>
+        public void Publish(RobotSnapshot snapshot)
         {
-            public static readonly NeverRobot Instance = new();
+            Current = snapshot;
+            foreach (var observer in _observers.ToArray())
+            {
+                observer.OnNext(snapshot);
+            }
+        }
 
-            public IDisposable Subscribe(IObserver<RobotSnapshot> observer) => new Unsub(() => { });
+        public IDisposable Subscribe(IObserver<RobotSnapshot> observer)
+        {
+            _observers.Add(observer);
+            observer.OnNext(Current);
+            return new Unsub(() => _observers.Remove(observer));
         }
     }
 

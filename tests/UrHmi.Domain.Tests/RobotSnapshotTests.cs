@@ -22,7 +22,8 @@ public sealed class RobotSnapshotTests
             TimedValue<TcpPose>.Unavailable(),
             TimedValue<JointPose>.Unavailable(),
             TimedValue<double>.Unavailable(),
-            lastValid);
+            lastValid,
+            TimedValue<uint>.Unavailable());
 
         Assert.Equal(LinkState.Disconnected, snapshot.Dashboard.Link);
         Assert.Equal("running", snapshot.RobotStatus.Value);

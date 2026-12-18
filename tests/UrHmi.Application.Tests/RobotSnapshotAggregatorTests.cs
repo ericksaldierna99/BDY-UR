@@ -1,5 +1,6 @@
 using UrHmi.Application.Telemetry;
 using UrHmi.Domain;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 
 namespace UrHmi.Application.Tests;
@@ -151,6 +152,37 @@ public sealed class RobotSnapshotAggregatorTests
         Assert.Equal(Freshness.Live, snapshot.JointPositions.Freshness);
         Assert.Equal(0.1, snapshot.JointPositions.Value?.J1);
         Assert.Equal(0.6, snapshot.JointPositions.Value?.J6);
+    }
+
+    [Fact]
+    public void Output_bit_registers_unpack_uint32_and_stay_unavailable_when_missing()
+    {
+        var aggregator = new RobotSnapshotAggregator();
+        var now = DateTimeOffset.UtcNow;
+        aggregator.SetRtdeKeys([DefaultRtdeOutputs.OutputBitRegisters0To31]);
+        aggregator.SetRtdeHealth(Connected(ChannelIds.RobotRtde, now));
+
+        var missing = aggregator.Build(now, DashboardStale, RtdeStale);
+        Assert.Equal(Freshness.Unavailable, missing.OutputBitRegisters0To31.Freshness);
+        Assert.False(ScrewOverlayGpbo.SuccessActive(missing.OutputBitRegisters0To31));
+        Assert.False(ScrewOverlayGpbo.FailedActive(missing.OutputBitRegisters0To31));
+
+        aggregator.ApplyRtdeFrame(Frame(now, new Dictionary<string, object?>
+        {
+            [DefaultRtdeOutputs.OutputBitRegisters0To31] = (1u << 2) | (1u << 3)
+        }));
+
+        var live = aggregator.Build(now, DashboardStale, RtdeStale);
+        Assert.Equal(Freshness.Live, live.OutputBitRegisters0To31.Freshness);
+        Assert.Equal((1u << 2) | (1u << 3), live.OutputBitRegisters0To31.Value);
+        Assert.True(ScrewOverlayGpbo.SuccessActive(live.OutputBitRegisters0To31));
+        Assert.True(ScrewOverlayGpbo.FailedActive(live.OutputBitRegisters0To31));
+
+        aggregator.SetRtdeHealth(ChannelHealth.Disconnected(ChannelIds.RobotRtde, "socket closed"));
+        var after = aggregator.Build(now.AddSeconds(1), DashboardStale, RtdeStale);
+        Assert.Equal(Freshness.Stale, after.OutputBitRegisters0To31.Freshness);
+        Assert.False(ScrewOverlayGpbo.SuccessActive(after.OutputBitRegisters0To31));
+        Assert.False(ScrewOverlayGpbo.FailedActive(after.OutputBitRegisters0To31));
     }
 
     private static ChannelHealth Connected(string channelId, DateTimeOffset now) =>

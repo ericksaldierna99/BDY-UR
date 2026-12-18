@@ -49,6 +49,25 @@ public sealed class RtdeBinaryCodecTests
     }
 
     [Fact]
+    public void Output_bit_registers_round_trip_as_uint32()
+    {
+        var requested = new[] { DefaultRtdeOutputs.OutputBitRegisters0To31 };
+        var response = RtdeBinaryCodec.PackSetupOutputsResponse(3, ["UINT32"]);
+        var layout = RtdeBinaryCodec.ParseSetupOutputs(response.AsSpan(3), requested);
+        var bits = (1u << 2) | (1u << 3);
+        var data = RtdeBinaryCodec.PackDataPackage(
+            3,
+            layout.Fields,
+            new Dictionary<string, object?>
+            {
+                [DefaultRtdeOutputs.OutputBitRegisters0To31] = bits
+            });
+
+        var values = RtdeBinaryCodec.UnpackData(data.AsSpan(3), layout);
+        Assert.Equal(bits, Assert.IsType<uint>(values[DefaultRtdeOutputs.OutputBitRegisters0To31]));
+    }
+
+    [Fact]
     public void Recipe_id_zero_is_preserved_so_the_client_can_reject_the_setup()
     {
         var response = RtdeBinaryCodec.PackSetupOutputsResponse(0, ["NOT_FOUND"]);

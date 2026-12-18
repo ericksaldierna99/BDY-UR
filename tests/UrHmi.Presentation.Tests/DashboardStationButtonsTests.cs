@@ -187,7 +187,8 @@ public sealed class DashboardStationButtonsTests
             TimedValue<TcpPose>.Unavailable(),
             TimedValue<JointPose>.Unavailable(),
             TimedValue<double>.Unavailable(),
-            null);
+            null,
+            TimedValue<uint>.Unavailable());
     }
 
     private static PlcSnapshot Snapshot(bool running)

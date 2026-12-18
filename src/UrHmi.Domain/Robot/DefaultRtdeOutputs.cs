@@ -15,6 +15,7 @@ public static class DefaultRtdeOutputs
     public const string RuntimeState = "runtime_state";
     public const string RobotStatusBits = "robot_status_bits";
     public const string SafetyStatusBits = "safety_status_bits";
+    public const string OutputBitRegisters0To31 = "output_bit_registers0_to_31";
 
     public const double FrequencyHz = 10.0;
 
@@ -28,7 +29,8 @@ public static class DefaultRtdeOutputs
         SafetyStatus,
         RuntimeState,
         RobotStatusBits,
-        SafetyStatusBits
+        SafetyStatusBits,
+        OutputBitRegisters0To31
     ];
 
     public static RtdeRecipe CreateRecipe(string recipeId) =>

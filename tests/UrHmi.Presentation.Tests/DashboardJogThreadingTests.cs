@@ -151,7 +151,8 @@ public sealed class DashboardJogThreadingTests
             TimedValue<TcpPose>.Live(new TcpPose(0.1, 0.2, 0.3, 0, 0, 0), now),
             TimedValue<JointPose>.Live(new JointPose(0.1, 0.2, 0.3, 0.4, 0.5, 0.6), now),
             TimedValue<double>.Unavailable(),
-            now);
+            now,
+            TimedValue<uint>.Unavailable());
 
     private sealed class RecordingUiDispatcher : IUiDispatcher
     {
