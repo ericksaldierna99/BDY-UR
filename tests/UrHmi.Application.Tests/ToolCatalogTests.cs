@@ -105,6 +105,13 @@ public sealed class ToolCatalogTests
             application.GetReferencedAssemblies(),
             name => name.Name is "UrHmi.Tools.DataMan");
         Assert.Null(application.GetType("UrHmi.Tools.DataMan.DataManToolModule"));
+        Assert.DoesNotContain(
+            application.GetReferencedAssemblies(),
+            name => name.Name is "UrHmi.Tools.Jems");
+        Assert.DoesNotContain(
+            application.GetReferencedAssemblies(),
+            name => name.Name is "UrHmi.Tools.ScrewingDatabase");
+        Assert.Null(application.GetType("UrHmi.Tools.ScrewingDatabase.ScrewingDatabaseToolModule"));
     }
 
     private sealed class FakeTool : IToolModule

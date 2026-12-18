@@ -539,7 +539,8 @@ public sealed class RobotJogServiceTests
             tcp is null ? TimedValue<TcpPose>.Unavailable() : new TimedValue<TcpPose>(tcp, now, tcpFreshness),
             joints is null ? TimedValue<JointPose>.Unavailable() : new TimedValue<JointPose>(joints, now, jointFreshness),
             TimedValue<double>.Unavailable(),
-            now);
+            now,
+            TimedValue<uint>.Unavailable());
     }
 
     private sealed class MemoryPoseStore : IJogPoseStore

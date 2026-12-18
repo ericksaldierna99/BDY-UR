@@ -238,6 +238,18 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _depthText = "—";
 
+    /// <summary>GPbo[2] via RTDE output_bit_registers0_to_31 bit 2. Grey when 0 or RTDE unavailable.</summary>
+    [ObservableProperty]
+    private bool _screwSuccessActive;
+
+    /// <summary>GPbo[3] via RTDE output_bit_registers0_to_31 bit 3. Grey when 0 or RTDE unavailable.</summary>
+    [ObservableProperty]
+    private bool _screwFailedActive;
+
+    public string ScrewSuccessText => "Screw Success";
+
+    public string ScrewFailedText => "Screw failed";
+
     public string FreedriveButtonText => IsFreedriveActive ? "Disable freedrive" : "Enable freedrive";
 
     public TimeSpan DeleteHoldDuration { get; set; } = TimeSpan.FromSeconds(4);
@@ -655,7 +667,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         PlcConnection.ApplyFromConnection(plc.Channel);
         ApplyStationStatus(plc);
-        ApplyScrewOverlay(plc, _tightening.Current);
+        ApplyScrewOverlay(robot, plc, _tightening.Current);
         ApplySerialNumber(_barcode.Current);
         IsStationRunning = IsProcessRunning(plc);
         var alarmKind = activeAlarms > 0 ? IndicatorKind.Warning : IndicatorKind.Normal;
@@ -721,13 +733,15 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         StationStatusCaption = IndicatorViewModel.CaptionFor(Freshness.Unavailable);
     }
 
-    private void ApplyScrewOverlay(PlcSnapshot plc, TighteningSnapshot tightening)
+    private void ApplyScrewOverlay(RobotSnapshot robot, PlcSnapshot plc, TighteningSnapshot tightening)
     {
         var bolt = ReadBolt(plc);
         ScrewTitleText = bolt is >= 0 ? $"Screw #{bolt}" : "Screw #—";
         TorqueText = FormatMetric(tightening.TorqueNm, "0.00");
         AngleText = FormatMetric(tightening.AngleDeg, "0.0");
         DepthText = FormatMetric(tightening.DepthMm, "0.00");
+        ScrewSuccessActive = ScrewOverlayGpbo.SuccessActive(robot.OutputBitRegisters0To31);
+        ScrewFailedActive = ScrewOverlayGpbo.FailedActive(robot.OutputBitRegisters0To31);
         _overlay.Apply(bolt ?? 0, tightening, _limits);
         for (var i = 0; i < Screws.Count; i++)
         {

@@ -43,7 +43,8 @@
     "enabled": [
       "screwdriver",
       "dataman",
-      "jems"
+      "jems",
+      "screwing-database"
     ]
   },
   "ui": {

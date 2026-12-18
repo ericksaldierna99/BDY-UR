@@ -84,6 +84,85 @@ public sealed class DashboardScrewOverlayTests
     }
 
     [Fact]
+    public void Screw_success_and_failed_boxes_stay_grey_without_plc_tags()
+    {
+        var tightening = new FeedTightening();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(1)), tightening);
+
+        tightening.Publish(Sample(4.2, 120, 6));
+
+        Assert.Equal("Screw Success", sut.ScrewSuccessText);
+        Assert.Equal("Screw failed", sut.ScrewFailedText);
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        var root = FindRepoRoot();
+        var viewModel = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Presentation", "Dashboard", "DashboardViewModel.cs"));
+        var xaml = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Ui", "Views", "DashboardView.xaml"));
+        var keys = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Plc", "PlcLogicalKeys.cs"));
+        var hmiJson = File.ReadAllText(Path.Combine(root, "src", "UrHmi.App", "hmi.json"));
+        var applyStart = viewModel.IndexOf("private void ApplyScrewOverlay", StringComparison.Ordinal);
+        var applyEnd = viewModel.IndexOf("private void ApplySerialNumber", StringComparison.Ordinal);
+        var apply = viewModel[applyStart..applyEnd];
+        Assert.Contains("{Binding ScrewSuccessText}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding ScrewFailedText}", xaml, StringComparison.Ordinal);
+        Assert.Contains("OverlayScrewSuccessBoxStyle", xaml, StringComparison.Ordinal);
+        Assert.Contains("OverlayScrewFailedBoxStyle", xaml, StringComparison.Ordinal);
+        var styles = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Ui", "Themes", "Industrial.xaml"));
+        Assert.Contains("DataContext.ScrewSuccessActive, RelativeSource={RelativeSource AncestorType=UserControl}", styles, StringComparison.Ordinal);
+        Assert.Contains("DataContext.ScrewFailedActive, RelativeSource={RelativeSource AncestorType=UserControl}", styles, StringComparison.Ordinal);
+        Assert.DoesNotContain("ScrewSuccess", keys, StringComparison.Ordinal);
+        Assert.DoesNotContain("ScrewFailed", keys, StringComparison.Ordinal);
+        Assert.DoesNotContain("screw.success", hmiJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("screw.failed", hmiJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ScrewOverlayGpbo.SuccessActive", apply, StringComparison.Ordinal);
+        Assert.Contains("ScrewOverlayGpbo.FailedActive", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("PlcLogicalKeys", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("SETUP_INPUTS", viewModel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Live_gpbo_bits_drive_success_and_failed_lamps()
+    {
+        var robot = new FeedRobot();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(1)), new FeedTightening(), robot: robot);
+
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.SuccessBit));
+        Assert.True(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.FailedBit));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.True(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits((1u << ScrewOverlayGpbo.SuccessBit) | (1u << ScrewOverlayGpbo.FailedBit)));
+        Assert.True(sut.ScrewSuccessActive);
+        Assert.True(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(0));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+    }
+
+    [Fact]
+    public void Stale_or_unavailable_rtde_bits_stay_grey()
+    {
+        var robot = new FeedRobot();
+        using var sut = CreateViewModel(new FeedPlc(Snapshot(1)), new FeedTightening(), robot: robot);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.SuccessBit | 1u << ScrewOverlayGpbo.FailedBit, Freshness.Stale));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+
+        robot.Publish(RobotWithBits(1u << ScrewOverlayGpbo.SuccessBit, Freshness.Unavailable));
+        Assert.False(sut.ScrewSuccessActive);
+        Assert.False(sut.ScrewFailedActive);
+    }
+
+    [Fact]
     public void Overlay_does_not_import_screwdriver_types()
     {
         var presentation = typeof(DashboardViewModel).Assembly;
@@ -93,8 +172,12 @@ public sealed class DashboardScrewOverlayTests
         Assert.DoesNotContain(
             presentation.GetReferencedAssemblies(),
             name => name.Name is "UrHmi.Tools.DataMan");
+        Assert.DoesNotContain(
+            presentation.GetReferencedAssemblies(),
+            name => name.Name is "UrHmi.Tools.ScrewingDatabase");
         Assert.Null(presentation.GetType("UrHmi.Tools.Screwdriver.SpinBridgeReading"));
         Assert.Null(presentation.GetType("UrHmi.Tools.DataMan.DataManProtocol"));
+        Assert.Null(presentation.GetType("UrHmi.Tools.ScrewingDatabase.ScrewingLog"));
     }
 
     private static DashboardViewModel CreateViewModel(int? bolt) =>
@@ -103,9 +186,10 @@ public sealed class DashboardScrewOverlayTests
     private static DashboardViewModel CreateViewModel(
         FeedPlc plc,
         FeedTightening tightening,
-        FeedBarcode? barcode = null) =>
+        FeedBarcode? barcode = null,
+        FeedRobot? robot = null) =>
         new(
-            new StubRobotTelemetry(EmptyRobot()),
+            robot ?? new FeedRobot(),
             plc,
             new StubAlarms(),
             new IdleJog(),
@@ -148,13 +232,20 @@ public sealed class DashboardScrewOverlayTests
             TimedValue<double>.Live(depth, now));
     }
 
-    private static RobotSnapshot EmptyRobot()
+    private static RobotSnapshot EmptyRobot() => RobotWithBits(0, Freshness.Unavailable);
+
+    private static RobotSnapshot RobotWithBits(uint bits, Freshness freshness = Freshness.Live)
     {
         var now = DateTimeOffset.UtcNow;
+        var registers = freshness == Freshness.Unavailable
+            ? TimedValue<uint>.Unavailable()
+            : new TimedValue<uint>(bits, now, freshness);
         return new RobotSnapshot(
             now,
             ChannelHealth.Disconnected(ChannelIds.RobotDashboard),
-            ChannelHealth.Disconnected(ChannelIds.RobotRtde),
+            freshness == Freshness.Unavailable
+                ? ChannelHealth.Disconnected(ChannelIds.RobotRtde)
+                : new ChannelHealth(ChannelIds.RobotRtde, LinkState.Connected, now, TimeSpan.Zero, null),
             TimedValue<string>.Unavailable(),
             TimedValue<string>.Unavailable(),
             TimedValue<string>.Unavailable(),
@@ -163,7 +254,8 @@ public sealed class DashboardScrewOverlayTests
             TimedValue<TcpPose>.Unavailable(),
             TimedValue<JointPose>.Unavailable(),
             TimedValue<double>.Unavailable(),
-            null);
+            freshness == Freshness.Unavailable ? null : now,
+            registers);
     }
 
     private sealed class FeedPlc : IPlcTelemetry, IObservable<PlcSnapshot>
@@ -249,19 +341,28 @@ public sealed class DashboardScrewOverlayTests
         }
     }
 
-    private sealed class StubRobotTelemetry : IRobotTelemetry
+    private sealed class FeedRobot : IRobotTelemetry, IObservable<RobotSnapshot>
     {
-        public StubRobotTelemetry(RobotSnapshot current) => Current = current;
+        private readonly List<IObserver<RobotSnapshot>> _observers = [];
 
-        public RobotSnapshot Current { get; }
+        public RobotSnapshot Current { get; private set; } = EmptyRobot();
 
-        public IObservable<RobotSnapshot> Snapshots { get; } = NeverRobot.Instance;
+        public IObservable<RobotSnapshot> Snapshots => this;
 
-        private sealed class NeverRobot : IObservable<RobotSnapshot>
+        public void Publish(RobotSnapshot snapshot)
         {
-            public static readonly NeverRobot Instance = new();
+            Current = snapshot;
+            foreach (var observer in _observers.ToArray())
+            {
+                observer.OnNext(snapshot);
+            }
+        }
 
-            public IDisposable Subscribe(IObserver<RobotSnapshot> observer) => new Unsub(() => { });
+        public IDisposable Subscribe(IObserver<RobotSnapshot> observer)
+        {
+            _observers.Add(observer);
+            observer.OnNext(Current);
+            return new Unsub(() => _observers.Remove(observer));
         }
     }
 
@@ -351,5 +452,21 @@ public sealed class DashboardScrewOverlayTests
         public Unsub(Action dispose) => _dispose = dispose;
 
         public void Dispose() => _dispose();
+    }
+
+    private static string FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "UrHmi.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate UrHmi.slnx from " + AppContext.BaseDirectory);
     }
 }

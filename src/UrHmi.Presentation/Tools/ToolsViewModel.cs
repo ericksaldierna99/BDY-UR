@@ -38,7 +38,9 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
 
         Modules = new ObservableCollection<ToolListItem>(
-            catalog.Enabled.Select(module => new ToolListItem(module.Id, module.DisplayName, module)));
+            catalog.Enabled
+                .Where(module => module.ShowInToolManagement)
+                .Select(module => new ToolListItem(module.Id, module.DisplayName, module)));
 
         ApplyPlc(plc.Current);
         _plcSubscription = plc.Snapshots.Subscribe(new DelegateObserver<PlcSnapshot>(snapshot =>

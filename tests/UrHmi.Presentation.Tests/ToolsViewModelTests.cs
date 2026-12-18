@@ -64,6 +64,28 @@ public sealed class ToolsViewModelTests
     }
 
     [Fact]
+    public void Workspace_only_plugins_are_hidden_from_the_tool_list()
+    {
+        var dataman = new FakeTool("dataman", "DataMan");
+        var jems = new FakeTool("jems", "JEMS", showInToolManagement: false);
+        var screwdriver = new FakeTool("screwdriver", "Atornillado");
+        var screwing = new FakeTool("screwing-database", "Screwing Database", showInToolManagement: false);
+        var catalog = new ToolCatalog(
+            [dataman, jems, screwdriver, screwing],
+            new ToolsConfiguration(
+                "screwdriver",
+                ["screwdriver", "dataman", "jems", "screwing-database"]));
+
+        using var sut = CreateViewModel(catalog);
+
+        Assert.Equal(["dataman", "screwdriver"], sut.Modules.Select(item => item.Id));
+        Assert.Equal(["DataMan", "Atornillado"], sut.Modules.Select(item => item.DisplayName));
+        Assert.DoesNotContain(sut.Modules, item => item.Id is "jems" or "screwing-database");
+        Assert.Equal("screwdriver", sut.SelectedModule?.Id);
+        Assert.Equal(4, catalog.Enabled.Count);
+    }
+
+    [Fact]
     public void View_factory_create_view_is_what_the_shell_hosts()
     {
         var tool = new FakeTool("cell-tool", "Cell tool");
@@ -95,10 +117,11 @@ public sealed class ToolsViewModelTests
 
     private sealed class FakeTool : IToolModule
     {
-        public FakeTool(string id, string displayName)
+        public FakeTool(string id, string displayName, bool showInToolManagement = true)
         {
             Id = id;
             DisplayName = displayName;
+            ShowInToolManagement = showInToolManagement;
         }
 
         public string Id { get; }
@@ -106,6 +129,8 @@ public sealed class ToolsViewModelTests
         public string DisplayName { get; }
 
         public IReadOnlyList<string> RequiredPlcTags => [];
+
+        public bool ShowInToolManagement { get; }
 
         public int CreateCalls { get; private set; }
 

@@ -310,6 +310,43 @@
     <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
   </Style>
 
+  <Style x:Key="OverlaySignalBoxStyle" TargetType="Border">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{StaticResource Brush.CommsLoss}" />
+    <Setter Property="BorderThickness" Value="3" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+
+  <Style x:Key="OverlayScrewSuccessBoxStyle" TargetType="Border" BasedOn="{StaticResource OverlaySignalBoxStyle}">
+    <Setter Property="BorderBrush" Value="{StaticResource Brush.CommsLoss}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding DataContext.ScrewSuccessActive, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.Normal}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="OverlayScrewFailedBoxStyle" TargetType="Border" BasedOn="{StaticResource OverlaySignalBoxStyle}">
+    <Setter Property="BorderBrush" Value="{StaticResource Brush.CommsLoss}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding DataContext.ScrewFailedActive, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.Fault}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="OverlaySignalLabelStyle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+  </Style>
+
   <Style x:Key="OverlayScrewEllipseStyle" TargetType="Ellipse">
     <Setter Property="Fill" Value="{StaticResource Brush.CommsLoss}" />
     <Setter Property="Opacity" Value="0.94" />

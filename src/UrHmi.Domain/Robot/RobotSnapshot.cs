@@ -12,7 +12,8 @@ public sealed record RobotSnapshot(
     TimedValue<TcpPose> TcpPosition,
     TimedValue<JointPose> JointPositions,
     TimedValue<double> TcpSpeed,
-    DateTimeOffset? LastValidUpdateUtc)
+    DateTimeOffset? LastValidUpdateUtc,
+    TimedValue<uint> OutputBitRegisters0To31)
 {
     public static RobotSnapshot Empty(DateTimeOffset producedUtc) =>
         new(
@@ -27,5 +28,6 @@ public sealed record RobotSnapshot(
             TimedValue<TcpPose>.Unavailable(),
             TimedValue<JointPose>.Unavailable(),
             TimedValue<double>.Unavailable(),
-            LastValidUpdateUtc: null);
+            LastValidUpdateUtc: null,
+            TimedValue<uint>.Unavailable());
 }
