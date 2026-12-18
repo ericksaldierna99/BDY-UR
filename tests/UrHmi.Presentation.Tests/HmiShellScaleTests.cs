@@ -36,6 +36,27 @@ public sealed class HmiShellScaleTests
     }
 
     [Fact]
+    public void Bolt_labels_use_compact_fonts_on_the_15_6_shell()
+    {
+        var root = FindRepoRoot();
+        var styles = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Ui", "Themes", "Industrial.xaml"));
+        var dashboard = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Ui", "Views", "DashboardView.xaml"));
+
+        var overlayTitle = SliceStyle(styles, "OverlayTitleStyle");
+        var stationStatus = SliceStyle(styles, "StationStatusValueStyle");
+
+        Assert.Contains("FontSize\" Value=\"16\"", overlayTitle, StringComparison.Ordinal);
+        Assert.DoesNotContain("FontSize\" Value=\"28\"", overlayTitle, StringComparison.Ordinal);
+        Assert.Contains("TextWrapping\" Value=\"Wrap\"", overlayTitle, StringComparison.Ordinal);
+        Assert.Contains("FontSize\" Value=\"22\"", stationStatus, StringComparison.Ordinal);
+        Assert.Contains("StationStatusValueStyle", dashboard, StringComparison.Ordinal);
+        Assert.DoesNotContain("FontSize=\"56\"", dashboard, StringComparison.Ordinal);
+        Assert.Contains("DockPanel.Dock=\"Top\"", dashboard, StringComparison.Ordinal);
+        Assert.Contains("{Binding ScrewTitleText}", dashboard, StringComparison.Ordinal);
+        Assert.Contains("{Binding StationStatusText}", dashboard, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Scale_does_not_change_gpbo_bit_mapping()
     {
         Assert.Equal(2, ScrewOverlayGpbo.SuccessBit);
@@ -57,5 +78,14 @@ public sealed class HmiShellScaleTests
         }
 
         throw new InvalidOperationException("Could not locate UrHmi.slnx from " + AppContext.BaseDirectory);
+    }
+
+    private static string SliceStyle(string xaml, string key)
+    {
+        var start = xaml.IndexOf($"x:Key=\"{key}\"", StringComparison.Ordinal);
+        Assert.True(start >= 0, "Missing style " + key);
+        var end = xaml.IndexOf("</Style>", start, StringComparison.Ordinal);
+        Assert.True(end > start, "Unclosed style " + key);
+        return xaml[start..end];
     }
 }

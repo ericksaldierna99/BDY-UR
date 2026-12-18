@@ -51,6 +51,10 @@
               <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <DockPanel LastChildFill="True" Margin="4,0,4,8">
+              <TextBlock DockPanel.Dock="Top"
+                         Style="{DynamicResource OverlayTitleStyle}"
+                         Text="{Binding ScrewTitleText}"
+                         Margin="0,0,0,6" />
               <UniformGrid DockPanel.Dock="Right"
                            Columns="3"
                            Margin="12,0,0,0"
@@ -80,9 +84,6 @@
                            Text="{Binding SerialNumberText}"
                            TextTrimming="CharacterEllipsis" />
               </StackPanel>
-              <TextBlock Style="{DynamicResource OverlayTitleStyle}"
-                         Text="{Binding ScrewTitleText}"
-                         VerticalAlignment="Center" />
             </DockPanel>
             <Grid Grid.Row="1" Margin="8,0,8,10">
               <Grid.ColumnDefinitions>
@@ -151,11 +152,8 @@
                            Foreground="{DynamicResource Brush.Muted}"
                            Text="Station status" />
                 <TextBlock Margin="0,4,0,0"
-                           FontSize="56"
-                           FontWeight="Bold"
-                           Foreground="{DynamicResource Brush.Text}"
-                           Text="{Binding StationStatusText}"
-                           TextWrapping="Wrap" />
+                           Style="{DynamicResource StationStatusValueStyle}"
+                           Text="{Binding StationStatusText}" />
                 <TextBlock Margin="0,4,0,0"
                            FontSize="13"
                            Foreground="{DynamicResource Brush.Muted}"
