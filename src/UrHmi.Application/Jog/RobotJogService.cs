@@ -144,6 +144,8 @@ public sealed class RobotJogService : IRobotJogService
 
     internal TimeSpan SafetyTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
+    internal TimeSpan HomeArrivalTimeout { get; set; } = TimeSpan.FromSeconds(45);
+
     public async Task<JogResult> InitializeAsync(
         RobotSnapshot snapshot,
         Action<string>? progress = null,
@@ -275,27 +277,59 @@ public sealed class RobotJogService : IRobotJogService
         }
     }
 
-    public async Task<JogResult> LiftBaseZThenGoHomeAsync(
+    public async Task<JogResult> SetBaseZThenGoHomeAsync(
         RobotSnapshot snapshot,
+        Func<RobotSnapshot> live,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(live);
         if (!TryBuildHomeMove(out var homeMove, out var fail))
+        {
+            return fail;
+        }
+
+        var home = ResolveHome();
+        if (home is null)
         {
             return fail;
         }
 
         try
         {
-            var script = UrScriptCommands.LiftBaseZThen(UrScriptCommands.ResetLiftBaseZMeters, homeMove);
+            var script = UrScriptCommands.SetBaseZThen(UrScriptCommands.ResetClearanceBaseZMeters, homeMove);
             await _urScript.SendAsync(script, cancellationToken).ConfigureAwait(false);
-            return JogResult.Ok("Lifting Z +0.400 m in base, then Home.");
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "URScript Reset Z-lift then Home failed.");
+            _logger.LogWarning(ex, "URScript Reset Z then Home failed.");
             return JogResult.Fail(ex.Message);
         }
+
+        return await WaitUntilAtHomeAsync(home, live, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<JogResult> WaitUntilAtHomeAsync(
+        HomePose home,
+        Func<RobotSnapshot> live,
+        CancellationToken cancellationToken)
+    {
+        var deadline = DateTime.UtcNow + HomeArrivalTimeout;
+        while (DateTime.UtcNow <= deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (HomeArrival.Matches(live(), home))
+            {
+                return JogResult.Ok("At Home (RTDE pose).");
+            }
+
+            await Task.Delay(
+                    ModePollInterval > TimeSpan.Zero ? ModePollInterval : TimeSpan.FromMilliseconds(1),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return JogResult.Fail("Timed out waiting for Home on RTDE pose. PLC reset was not sent.");
     }
 
     public async Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)

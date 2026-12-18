@@ -31,11 +31,15 @@ public interface IRobotJogService
     Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// After Initialize on Reset: lift TCP by <see cref="UrScriptCommands.ResetLiftBaseZMeters"/>
-    /// in robot <b>base Z</b> (XY and orientation unchanged), then Home.
-    /// One URScript program on 30002 so Home cannot preempt the lift.
+    /// After Initialize on Reset: set TCP base Z to
+    /// <see cref="UrScriptCommands.ResetClearanceBaseZMeters"/> (XY and orientation
+    /// unchanged), then Home, then wait until live RTDE pose matches Home.
+    /// One URScript program on 30002 so Home cannot preempt the Z move.
     /// </summary>
-    Task<JogResult> LiftBaseZThenGoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default);
+    Task<JogResult> SetBaseZThenGoHomeAsync(
+        RobotSnapshot snapshot,
+        Func<RobotSnapshot> live,
+        CancellationToken cancellationToken = default);
 
     bool IsFreedriveActive { get; }
 

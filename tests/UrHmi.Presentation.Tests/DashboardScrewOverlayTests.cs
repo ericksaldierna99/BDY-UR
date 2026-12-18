@@ -392,8 +392,9 @@ public sealed class DashboardScrewOverlayTests
         public Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
             Task.FromResult(JogResult.Ok("unused"));
 
-        public Task<JogResult> LiftBaseZThenGoHomeAsync(
+        public Task<JogResult> SetBaseZThenGoHomeAsync(
             RobotSnapshot snapshot,
+            Func<RobotSnapshot> live,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(JogResult.Ok("unused"));
 
