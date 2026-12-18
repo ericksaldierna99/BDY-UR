@@ -24,6 +24,8 @@ public sealed class ScrewingDatabaseToolModule : IToolModule
 
     public IReadOnlyList<string> RequiredPlcTags => [];
 
+    public bool ShowInToolManagement => false;
+
     internal ScrewingLog Log => _log;
 
     public void AttachHost(IToolHost host) => EnsureRecorder(host);

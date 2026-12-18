@@ -17,6 +17,7 @@ public sealed class JemsToolModuleTests
         Assert.Equal("jems", module.Id);
         Assert.Equal("JEMS", module.DisplayName);
         Assert.Empty(module.RequiredPlcTags);
+        Assert.False(module.ShowInToolManagement);
         Assert.False(typeof(IToolViewFactory).IsAssignableFrom(typeof(JemsToolModule)));
     }
 

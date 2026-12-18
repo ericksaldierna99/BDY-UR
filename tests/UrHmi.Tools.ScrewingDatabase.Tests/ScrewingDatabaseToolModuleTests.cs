@@ -20,6 +20,7 @@ public sealed class ScrewingDatabaseToolModuleTests
         Assert.Equal(ScrewOverlayLayout.Count, ScrewingDatabaseToolModule.ScrewCount);
         Assert.Equal(17, ScrewingDatabaseToolModule.ScrewCount);
         Assert.Empty(module.RequiredPlcTags);
+        Assert.False(module.ShowInToolManagement);
         Assert.False(typeof(IToolViewFactory).IsAssignableFrom(typeof(ScrewingDatabaseToolModule)));
     }
 

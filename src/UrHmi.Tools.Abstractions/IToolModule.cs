@@ -8,6 +8,12 @@ public interface IToolModule
 
     IReadOnlyList<string> RequiredPlcTags { get; }
 
+    /// <summary>
+    /// When false, Tool Management omits the module from its list. Dedicated
+    /// left-nav workspace pages still host the plugin. Default is true.
+    /// </summary>
+    bool ShowInToolManagement => true;
+
     object CreateViewModel(IToolHost host);
 
     /// <summary>

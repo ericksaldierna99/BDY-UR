@@ -24,6 +24,8 @@ public sealed class JemsToolModule : IToolModule
 
     public IReadOnlyList<string> RequiredPlcTags => [];
 
+    public bool ShowInToolManagement => false;
+
     public object CreateViewModel(IToolHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
