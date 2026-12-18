@@ -39,6 +39,18 @@ public sealed class ToolHost : IToolHost
 
     public IAlarmSink Alarms { get; }
 
+    public IBarcodeTelemetry? Barcode { get; private set; }
+
+    public ITighteningTelemetry? Tightening { get; private set; }
+
+    public void AttachTelemetry(IBarcodeTelemetry barcode, ITighteningTelemetry tightening)
+    {
+        ArgumentNullException.ThrowIfNull(barcode);
+        ArgumentNullException.ThrowIfNull(tightening);
+        Barcode = barcode;
+        Tightening = tightening;
+    }
+
     public async Task<WriteResult> WritePlcAsync(
         PlcWriteRequest request,
         CancellationToken cancellationToken = default)

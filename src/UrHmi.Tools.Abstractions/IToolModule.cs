@@ -17,4 +17,12 @@ public interface IToolModule
     void Activate()
     {
     }
+
+    /// <summary>
+    /// Called after the host has barcode/tightening attached so a plugin can
+    /// subscribe without opening its workspace. Default is a no-op.
+    /// </summary>
+    void AttachHost(IToolHost host)
+    {
+    }
 }

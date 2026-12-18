@@ -24,6 +24,7 @@ using UrHmi.Presentation.Alarms;
 using UrHmi.Presentation.Dashboard;
 using UrHmi.Presentation.Jems;
 using UrHmi.Presentation.Navigation;
+using UrHmi.Presentation.ScrewingDatabase;
 using UrHmi.Presentation.Settings;
 using UrHmi.Presentation.Shell;
 using UrHmi.Presentation.Tools;
@@ -112,12 +113,14 @@ internal static class ServiceRegistration
         services.AddSingleton<IToolCatalog>(sp => CreateToolCatalog(sp));
         services.AddSingleton<ITighteningTelemetry>(sp => sp.GetRequiredService<IToolCatalog>().Tightening);
         services.AddSingleton<IBarcodeTelemetry>(sp => sp.GetRequiredService<IToolCatalog>().Barcode);
+        services.AddHostedService<ToolPluginHostBinder>();
         services.AddHostedService<ProcessBoltBarcodeScanService>();
 
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<AlarmsViewModel>();
         services.AddTransient<ToolsViewModel>();
         services.AddTransient<JemsViewModel>();
+        services.AddTransient<ScrewingDatabaseViewModel>();
         services.AddTransient<SettingsViewModel>();
 
         services.AddSingleton<IWorkspaceModule>(sp => new WorkspaceModule(
@@ -141,9 +144,14 @@ internal static class ServiceRegistration
             4,
             () => sp.GetRequiredService<JemsViewModel>()));
         services.AddSingleton<IWorkspaceModule>(sp => new WorkspaceModule(
+            "screwing-database",
+            "Screwing Database",
+            5,
+            () => sp.GetRequiredService<ScrewingDatabaseViewModel>()));
+        services.AddSingleton<IWorkspaceModule>(sp => new WorkspaceModule(
             "settings",
             "Settings",
-            5,
+            6,
             () => sp.GetRequiredService<SettingsViewModel>()));
 
         services.AddSingleton<MainViewModel>();

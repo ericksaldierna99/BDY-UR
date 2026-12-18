@@ -53,6 +53,25 @@ public sealed class ToolHostTests
         Assert.Same(request, written);
     }
 
+    [Fact]
+    public void AttachTelemetry_exposes_barcode_and_tightening_without_breaking_writes()
+    {
+        var host = new ToolHost(
+            new StubPlcTelemetry(),
+            new StubRobotTelemetry(),
+            new StubAlarms(),
+            new RecordingPlcChannel(),
+            new AllowAuthorization());
+
+        Assert.Null(host.Barcode);
+        Assert.Null(host.Tightening);
+
+        host.AttachTelemetry(NullBarcodeTelemetry.Instance, NullTighteningTelemetry.Instance);
+
+        Assert.Same(NullBarcodeTelemetry.Instance, host.Barcode);
+        Assert.Same(NullTighteningTelemetry.Instance, host.Tightening);
+    }
+
     private sealed class AllowAuthorization : IAuthorizationService
     {
         public bool HasProcessChangePermission() => true;

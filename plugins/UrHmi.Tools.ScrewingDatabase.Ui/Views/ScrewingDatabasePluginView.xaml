@@ -1,0 +1,92 @@
+<UserControl x:Class="UrHmi.Tools.ScrewingDatabase.Ui.Views.ScrewingDatabasePluginView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <Style x:Key="LogGridStyle" TargetType="DataGrid">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Muted}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="RowBackground" Value="{DynamicResource Brush.Surface}" />
+      <Setter Property="AlternatingRowBackground" Value="{DynamicResource Brush.SurfaceAlt}" />
+      <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Brush.Muted}" />
+      <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource Brush.Muted}" />
+      <Setter Property="HeadersVisibility" Value="Column" />
+      <Setter Property="GridLinesVisibility" Value="All" />
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="CanUserAddRows" Value="False" />
+      <Setter Property="CanUserDeleteRows" Value="False" />
+      <Setter Property="CanUserReorderColumns" Value="False" />
+      <Setter Property="CanUserSortColumns" Value="False" />
+      <Setter Property="CanUserResizeRows" Value="False" />
+      <Setter Property="SelectionMode" Value="Single" />
+      <Setter Property="SelectionUnit" Value="FullRow" />
+      <Setter Property="AutoGenerateColumns" Value="False" />
+      <Setter Property="FrozenColumnCount" Value="1" />
+      <Setter Property="RowHeight" Value="64" />
+      <Setter Property="MinRowHeight" Value="64" />
+      <Setter Property="EnableRowVirtualization" Value="True" />
+      <Setter Property="EnableColumnVirtualization" Value="True" />
+      <Setter Property="HorizontalScrollBarVisibility" Value="Visible" />
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+      <Setter Property="FontFamily" Value="Segoe UI" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="RowHeaderWidth" Value="0" />
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Muted}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Muted}" />
+      <Setter Property="BorderThickness" Value="0,0,1,1" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="{TemplateBinding Background}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="DataGridRow">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Style.Triggers>
+        <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+          <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+  <Grid Margin="0">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+      <TextBlock Style="{DynamicResource ModuleTitleStyle}"
+                 Text="{Binding Title}" />
+      <TextBlock Style="{DynamicResource BodyTextStyle}"
+                 Text="{Binding Caption}" />
+    </StackPanel>
+    <DataGrid x:Name="LogGrid"
+              Grid.Row="1"
+              Style="{StaticResource LogGridStyle}"
+              ItemsSource="{Binding Rows}"
+              AlternationCount="2" />
+  </Grid>
+</UserControl>

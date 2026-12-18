@@ -93,8 +93,12 @@ public sealed class DashboardScrewOverlayTests
         Assert.DoesNotContain(
             presentation.GetReferencedAssemblies(),
             name => name.Name is "UrHmi.Tools.DataMan");
+        Assert.DoesNotContain(
+            presentation.GetReferencedAssemblies(),
+            name => name.Name is "UrHmi.Tools.ScrewingDatabase");
         Assert.Null(presentation.GetType("UrHmi.Tools.Screwdriver.SpinBridgeReading"));
         Assert.Null(presentation.GetType("UrHmi.Tools.DataMan.DataManProtocol"));
+        Assert.Null(presentation.GetType("UrHmi.Tools.ScrewingDatabase.ScrewingLog"));
     }
 
     private static DashboardViewModel CreateViewModel(int? bolt) =>
