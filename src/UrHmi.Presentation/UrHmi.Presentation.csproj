@@ -13,4 +13,7 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UrHmi.Presentation.Tests" />
+  </ItemGroup>
 </Project>

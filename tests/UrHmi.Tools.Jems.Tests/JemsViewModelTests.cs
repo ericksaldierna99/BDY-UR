@@ -1065,7 +1065,11 @@ public sealed class JemsViewModelTests
         Assert.Equal(JemsViewModel.FailedPopup, JemsViewModel.ClassifyGetInfoPopup(true, "SN", """{"wip":true}""", route));
         Assert.Equal("Unit ready to be processed in this station", JemsViewModel.ReadyPopup);
         Assert.Equal("Unit not ready for this station", JemsViewModel.NotReadyPopup);
+        Assert.Equal("Unit Not Ready for this station", JemsViewModel.StationNotReadyPopup);
         Assert.Equal("Failed at getting Information", JemsViewModel.FailedPopup);
+        Assert.Equal("Scan timed out.", JemsViewModel.ScanTimeoutPopup);
+        Assert.Equal("Get info timed out.", JemsViewModel.GetInfoTimeoutPopup);
+        Assert.Equal("RouteStep timed out.", JemsViewModel.RouteStepTimeoutPopup);
     }
 
     [Fact]
@@ -1172,9 +1176,17 @@ public sealed class JemsViewModelTests
 
 internal sealed class RecordingPrompt : IJemsPrompt
 {
+    private readonly TaskCompletionSource<bool> _shown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public List<string> Messages { get; } = [];
 
-    public void Show(string message) => Messages.Add(message);
+    public void Show(string message)
+    {
+        Messages.Add(message);
+        _shown.TrySetResult(true);
+    }
+
+    public Task WaitAsync() => _shown.Task.WaitAsync(TimeSpan.FromSeconds(2));
 }
 
 internal sealed class RecordingAuthClient : IJemsAuthClient
@@ -1208,6 +1220,8 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
 
     public string? LastPassword { get; private set; }
 
+    public int SignInCalls { get; private set; }
+
     public string? LastSignInUrl { get; private set; }
 
     public string? LastGetWipUrl { get; private set; }
@@ -1221,6 +1235,8 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
     public string? LastGetWipPassword { get; private set; }
 
     public int GetWipCalls { get; private set; }
+
+    public TimeSpan GetWipDelay { get; set; }
 
     public string? LastStartWipUrl { get; private set; }
 
@@ -1252,6 +1268,7 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         string signInUrl,
         CancellationToken cancellationToken = default)
     {
+        SignInCalls++;
         LastUser = user;
         LastPassword = password;
         LastSignInUrl = signInUrl;
@@ -1270,7 +1287,18 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         LastUserToken = userToken;
         LastGetWipUser = null;
         LastGetWipPassword = null;
+        if (GetWipDelay > TimeSpan.Zero)
+        {
+            return DelayGetWipAsync(cancellationToken);
+        }
+
         return Task.FromResult(_getWip);
+    }
+
+    private async Task<JemsHttpResult> DelayGetWipAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(GetWipDelay, cancellationToken).ConfigureAwait(false);
+        return _getWip;
     }
 
     public Task<JemsHttpResult> StartWipAsync(

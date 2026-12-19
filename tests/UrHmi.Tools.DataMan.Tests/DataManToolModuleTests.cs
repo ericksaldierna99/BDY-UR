@@ -107,9 +107,16 @@ internal sealed class FeedDataManClient : IDataManClient
 
     public int TriggerCalls { get; private set; }
 
+    public bool ThrowOnTrigger { get; init; }
+
     public Task<string> TriggerAsync(CancellationToken cancellationToken = default)
     {
         TriggerCalls++;
+        if (ThrowOnTrigger)
+        {
+            return Task.FromException<string>(new InvalidOperationException("scanner down"));
+        }
+
         var value = _feed.Current.SerialNumber.Value ?? "TRIGGERED";
         return Task.FromResult(value);
     }

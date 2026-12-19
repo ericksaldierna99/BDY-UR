@@ -1,3 +1,4 @@
+using System.Text;
 using UrHmi.Domain;
 
 namespace UrHmi.Tools.Screwdriver.Tests;
@@ -147,6 +148,66 @@ public sealed class SpinBridgeOpcUaClientTests
     }
 
     [Fact]
+    public async Task Ns9_numeric_6006_latest_result_is_read_without_ns1_5003()
+    {
+        const string latest = SpinBridgeNodes.LatestResult;
+        var channel = new FakeOpcUaChannel();
+        channel.Map(latest);
+        channel.Values[latest] = new JoiningResult(
+        [
+            new ResultValue("final torque", 2.0039),
+            new ResultValue("final angle", 1410.10),
+            new ResultValue("final insertion depth", 12.422)
+        ]);
+
+        using var client = new SpinBridgeOpcUaClient(TestConfig(), channel);
+        client.Start();
+
+        var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
+        Assert.Equal(2.0039, reading.TorqueNm.Value);
+        Assert.Equal(1410.10, reading.AngleDeg.Value);
+        Assert.Equal(12.422, reading.DepthMm.Value);
+        Assert.Contains(latest, channel.DataChangeSources);
+        Assert.DoesNotContain(SpinBridgeNodes.TighteningSystem, channel.DataChangeSources);
+    }
+
+    [Fact]
+    public async Task Objects_folder_name_walk_finds_latest_result_when_ns1_ids_moved()
+    {
+        const string tightening = "ns=9;i=5003";
+        const string resultManagement = "ns=9;i=5011";
+        const string results = "ns=9;s=Results";
+        const string latest = "ns=9;i=7001";
+        var channel = new FakeOpcUaChannel();
+        channel.Map(
+            SpinBridgeNodes.ObjectsFolder,
+            FakeOpcUaChannel.Node(tightening, SpinBridgeNodes.TighteningSystemName));
+        channel.Map(
+            tightening,
+            FakeOpcUaChannel.Node(resultManagement, SpinBridgeNodes.ResultManagementName));
+        channel.Map(
+            resultManagement,
+            FakeOpcUaChannel.Node(results, SpinBridgeNodes.ResultsName));
+        channel.Map(
+            results,
+            FakeOpcUaChannel.Node(latest, SpinBridgeNodes.LatestResultName));
+        channel.Map(latest);
+        channel.Values[latest] = new JoiningResult(
+        [
+            new ResultValue("final torque", 1.1),
+            new ResultValue("final angle", 9)
+        ]);
+
+        using var client = new SpinBridgeOpcUaClient(TestConfig(), channel);
+        client.Start();
+
+        var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
+        Assert.Equal(1.1, reading.TorqueNm.Value);
+        Assert.Contains(resultManagement, channel.ResultReadySources);
+        Assert.Contains(latest, channel.DataChangeSources);
+    }
+
+    [Fact]
     public async Task Undocumented_objects_folder_latest_result_is_ignored()
     {
         const string hidden = "ns=1;s=HiddenLatest";
@@ -250,6 +311,35 @@ public sealed class SpinBridgeOpcUaClientTests
         var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
         Assert.Equal(1.1, reading.TorqueNm.Value);
         Assert.Equal(9, reading.AngleDeg.Value);
+        Assert.Null(reading.Channel.LastError);
+    }
+
+    [Fact]
+    public async Task Ns9_result_content_binary_joining_is_live()
+    {
+        const string latest = SpinBridgeNodes.LatestResult;
+        var channel = BaseTree(latest);
+        channel.Map(latest);
+        channel.Values[latest] = new Dictionary<string, object?>
+        {
+            ["Name"] = "JoiningResult",
+            ["OverallResultValues"] = Array.Empty<object>(),
+            ["ResultContent"] = new object[]
+            {
+                NamedDoubleBinary(
+                    ("final torque", 2.0039),
+                    ("final insertion depth", 12.422),
+                    ("final angle", 1410.10))
+            }
+        };
+
+        using var client = new SpinBridgeOpcUaClient(TestConfig(), channel);
+        client.Start();
+
+        var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
+        Assert.Equal(2.0039, reading.TorqueNm.Value);
+        Assert.Equal(1410.10, reading.AngleDeg.Value);
+        Assert.Equal(12.422, reading.DepthMm.Value);
         Assert.Null(reading.Channel.LastError);
     }
 
@@ -462,6 +552,23 @@ public sealed class SpinBridgeOpcUaClientTests
             "ns=1;s=Results",
             FakeOpcUaChannel.Node(latest, SpinBridgeNodes.LatestResultName));
         return channel;
+    }
+
+    private static byte[] NamedDoubleBinary(params (string Name, double Value)[] rows)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        foreach (var (name, value) in rows)
+        {
+            var utf8 = Encoding.UTF8.GetBytes(name);
+            writer.Write(utf8.Length);
+            writer.Write(utf8);
+            writer.Write((byte)11);
+            writer.Write(value);
+        }
+
+        writer.Flush();
+        return stream.ToArray();
     }
 
     private static FakeOpcUaChannel SpinTree(double? torque, double? angle)

@@ -35,6 +35,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private readonly IUserPrompt _prompt;
     private readonly ITighteningTelemetry _tightening;
     private readonly IBarcodeTelemetry _barcode;
+    private readonly IStationStartInterlock _startInterlock;
     private readonly ScrewLimits _limits;
     private readonly ScrewOverlayBoard _overlay = new();
     private readonly IDisposable _robotSubscription;
@@ -53,7 +54,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         HmiConfiguration? configuration = null,
         ITighteningTelemetry? tightening = null,
-        IBarcodeTelemetry? barcode = null)
+        IBarcodeTelemetry? barcode = null,
+        IStationStartInterlock? startInterlock = null)
     {
         _robot = robot;
         _plc = plc;
@@ -64,6 +66,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _limits = (configuration ?? HmiConfiguration.CreateDefault()).Process.ScrewLimits;
         _tightening = tightening ?? NullTighteningTelemetry.Instance;
         _barcode = barcode ?? NullBarcodeTelemetry.Instance;
+        _startInterlock = startInterlock ?? new StationStartInterlock();
+        _startInterlock.Changed += OnStartInterlockChanged;
 
         RobotConnection = IndicatorViewModel.Unavailable("Robot Connection");
         RobotMode = IndicatorViewModel.Unavailable("Robot Mode");
@@ -265,6 +269,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         CancelDeleteHold();
         _jog.StopFreedrive();
+        _startInterlock.Changed -= OnStartInterlockChanged;
         _robotSubscription.Dispose();
         _plcSubscription.Dispose();
         _tighteningSubscription.Dispose();
@@ -511,11 +516,37 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private Task StopStationAsync() =>
         RunStationCommandAsync(PlcLogicalKeys.ButtonStop, "Stop", stopRobot: true);
 
-    [RelayCommand(CanExecute = nameof(CanResetStation))]
-    private Task ResetStationAsync() =>
-        RunStationCommandAsync(PlcLogicalKeys.ButtonReset, "Reset", stopRobot: true, resetRobot: true);
+    internal TimeSpan ResetHoldAfterPlc { get; set; } = TimeSpan.FromSeconds(4);
 
-    private bool CanStartStation() => !IsStationRunning && !IsStationCommandBusy;
+    [RelayCommand(CanExecute = nameof(CanResetStation))]
+    private async Task ResetStationAsync()
+    {
+        await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
+        try
+        {
+            await StopUrProgramAsync().ConfigureAwait(false);
+            var atHome = await InitializeSetZAndHomeAsync().ConfigureAwait(false);
+            if (!atHome)
+            {
+                return;
+            }
+
+            await PulseStationAsync(PlcLogicalKeys.ButtonReset, "Reset").ConfigureAwait(false);
+            if (ResetHoldAfterPlc > TimeSpan.Zero)
+            {
+                await Task.Delay(ResetHoldAfterPlc).ConfigureAwait(false);
+            }
+
+            _startInterlock.ReleaseAfterReset();
+        }
+        finally
+        {
+            await _dispatcher.InvokeAsync(() => IsStationCommandBusy = false).ConfigureAwait(false);
+        }
+    }
+
+    private bool CanStartStation() =>
+        !IsStationRunning && !IsStationCommandBusy && !_startInterlock.IsStartBlocked;
 
     private bool CanStopStation() => IsStationRunning && !IsStationCommandBusy;
 
@@ -524,8 +555,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private async Task RunStationCommandAsync(
         string logicalKey,
         string title,
-        bool stopRobot = false,
-        bool resetRobot = false)
+        bool stopRobot = false)
     {
         await _dispatcher.InvokeAsync(() => IsStationCommandBusy = true).ConfigureAwait(false);
         try
@@ -534,11 +564,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             if (stopRobot)
             {
                 await StopUrProgramAsync().ConfigureAwait(false);
-            }
-
-            if (resetRobot)
-            {
-                await InitializeAndHomeAsync().ConfigureAwait(false);
+                _startInterlock.BlockAfterStop();
             }
         }
         finally
@@ -579,7 +605,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task InitializeAndHomeAsync()
+    private async Task<bool> InitializeSetZAndHomeAsync()
     {
         var snapshot = _robot.Current;
         var init = await _jog.InitializeAsync(snapshot).ConfigureAwait(false);
@@ -588,11 +614,14 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(init.Message)).ConfigureAwait(false);
         }
 
-        var home = await _jog.GoHomeAsync(snapshot).ConfigureAwait(false);
+        var home = await _jog.SetBaseZThenGoHomeAsync(snapshot, () => _robot.Current).ConfigureAwait(false);
         if (!home.Succeeded)
         {
             await _dispatcher.InvokeAsync(() => RobotConnection.ApplyLastError(home.Message)).ConfigureAwait(false);
+            return false;
         }
+
+        return true;
     }
 
     private bool CanRunJogAction() => IsRobotConnected && !IsJogBusy;
@@ -795,6 +824,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         return tag.Value is bool flag ? flag : Convert.ToBoolean(tag.Value);
     }
+
+    private void OnStartInterlockChanged(object? sender, EventArgs e) =>
+        OnUi(() => StartStationCommand.NotifyCanExecuteChanged());
 
     private void OnUi(Action action)
     {

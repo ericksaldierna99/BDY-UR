@@ -1,4 +1,6 @@
+using System.Text;
 using System.Xml.Linq;
+using Opc.Ua;
 
 namespace UrHmi.Tools.Screwdriver.Tests;
 
@@ -320,11 +322,212 @@ public sealed class SpinBridgeResultDecoderTests
     {
         Assert.True(SpinBridgeResultDecoder.IsTorqueName("Final Torque (Nm)"));
         Assert.True(SpinBridgeResultDecoder.IsTorqueName("torque"));
+        Assert.True(SpinBridgeResultDecoder.IsTorqueName("final torque"));
+        Assert.True(SpinBridgeResultDecoder.IsTorqueName("FINAL TORQUE"));
         Assert.True(SpinBridgeResultDecoder.IsAngleName("Final Angle (°)"));
         Assert.True(SpinBridgeResultDecoder.IsAngleName("Final Angle (deg)"));
+        Assert.True(SpinBridgeResultDecoder.IsAngleName("final angle"));
         Assert.True(SpinBridgeResultDecoder.IsAngleName("angle"));
+        Assert.True(SpinBridgeResultDecoder.IsDepthName("final insertion depth"));
+        Assert.True(SpinBridgeResultDecoder.IsDepthName("FINAL INSERTION DEPTH"));
         Assert.True(SpinBridgeResultDecoder.IsOverallName("overallResultValues"));
         Assert.False(SpinBridgeResultDecoder.IsTorqueName("Peak Current (A)"));
+    }
+
+    [Fact]
+    public void ResultContent_joining_result_accepts_lowercase_final_names()
+    {
+        var latest = FakeOpcStructure.Result(
+            FakeOpcStructure.Joining(
+                FakeOpcStructure.ResultValue("final torque", 2.0039),
+                FakeOpcStructure.ResultValue("final angle", 30),
+                FakeOpcStructure.ResultValue("final insertion depth", 4.2)));
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(30, pair.AngleDeg);
+        Assert.Equal(4.2, pair.DepthMm);
+        Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
+    }
+
+    [Fact]
+    public void ResultDataType_result_content_zero_is_joining_overall_values()
+    {
+        var latest = new Dictionary<string, object?>
+        {
+            ["Name"] = "JoiningResult",
+            ["OverallResultValues"] = Array.Empty<object>(),
+            ["ResultContent"] = new object[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["OverallResultValues"] = new object[]
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["Name"] = "final torque",
+                            ["MeasuredValue"] = 2.0039
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["Name"] = "final insertion depth",
+                            ["MeasuredValue"] = 12.422
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["Name"] = "final angle",
+                            ["MeasuredValue"] = 1410.10
+                        }
+                    }
+                }
+            }
+        };
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+        Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
+    }
+
+    [Fact]
+    public void ResultDataType_structure_with_empty_overall_uses_result_content()
+    {
+        var latest = FakeOpcStructure.ResultDataType(
+            FakeOpcStructure.Joining(
+                FakeOpcStructure.ResultValue("final torque", 2.0039),
+                FakeOpcStructure.ResultValue("final insertion depth", 12.422),
+                FakeOpcStructure.ResultValue("final angle", 1410.10)));
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+    }
+
+    [Fact]
+    public void ResultContent_zero_binary_joining_result_is_scanned()
+    {
+        var latest = new Dictionary<string, object?>
+        {
+            ["Name"] = "JoiningResult",
+            ["OverallResultValues"] = Array.Empty<object>(),
+            ["ResultContent"] = new object[]
+            {
+                NamedDoubleBinary(
+                    ("final torque", 2.0039),
+                    ("final insertion depth", 12.422),
+                    ("final angle", 1410.10))
+            }
+        };
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+        Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
+    }
+
+    [Fact]
+    public void ResultContent_extension_object_bytestring_body_is_decoded()
+    {
+        var body = NamedDoubleBinary(
+            ("final torque", 2.0039),
+            ("final insertion depth", 12.422),
+            ("final angle", 1410.10));
+        var latest = new Dictionary<string, object?>
+        {
+            ["Name"] = "JoiningResult",
+            ["9:OverallResultValues"] = Array.Empty<object>(),
+            ["9:ResultContent"] = new object[]
+            {
+                new ExtensionObject(new ExpandedNodeId(3008, 2), new ByteString(body))
+            }
+        };
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+    }
+
+    [Fact]
+    public void Json_result_content_joining_overall_values_are_decoded()
+    {
+        const string json = """
+            {"Name":"JoiningResult","OverallResultValues":[],"ResultContent":[{"OverallResultValues":[
+              {"Name":"final torque","MeasuredValue":2.0039},
+              {"Name":"final insertion depth","MeasuredValue":12.422},
+              {"Name":"final angle","MeasuredValue":1410.10}
+            ]}]}
+            """;
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: json);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+    }
+
+    [Fact]
+    public void Namespaced_result_content_field_is_unwrapped()
+    {
+        var namespaced = new FakeOpcStructure(
+            ("9:Name", "JoiningResult"),
+            ("9:OverallResultValues", Array.Empty<FakeOpcStructure>()),
+            ("9:ResultContent", new FakeOpcStructure[]
+            {
+                FakeOpcStructure.Joining(
+                    FakeOpcStructure.ResultValue("final torque", 2.0039),
+                    FakeOpcStructure.ResultValue("final insertion depth", 12.422),
+                    FakeOpcStructure.ResultValue("final angle", 1410.10))
+            }));
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: namespaced);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+    }
+
+    [Fact]
+    public void Failure_dump_names_result_content_bytes()
+    {
+        var latest = new Dictionary<string, object?>
+        {
+            ["Name"] = "JoiningResult",
+            ["OverallResultValues"] = Array.Empty<object>(),
+            ["ResultContent"] = new object[] { new byte[] { 1, 2, 3, 4, 5 } }
+        };
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+        var failure = SpinBridgeResultDecoder.DescribeFailure(latest, pair);
+
+        Assert.Null(pair.TorqueNm);
+        Assert.Contains("ResultContent", failure, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("5 undecoded bytes", failure, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static byte[] NamedDoubleBinary(params (string Name, double Value)[] rows)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        foreach (var (name, value) in rows)
+        {
+            var utf8 = Encoding.UTF8.GetBytes(name);
+            writer.Write(utf8.Length);
+            writer.Write(utf8);
+            writer.Write((byte)11);
+            writer.Write(value);
+        }
+
+        writer.Flush();
+        return stream.ToArray();
     }
 
     private static Dictionary<string, object?> ResultEntry(

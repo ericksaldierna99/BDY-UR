@@ -7,7 +7,6 @@ using UrHmi.App.Plugins;
 using UrHmi.Application.Authorization;
 using UrHmi.Application.Configuration;
 using UrHmi.Application.Jog;
-using UrHmi.Application.Process;
 using UrHmi.Application.Telemetry;
 using UrHmi.Application.Tools;
 using UrHmi.Domain.Alarms;
@@ -109,12 +108,12 @@ internal static class ServiceRegistration
         services.AddSingleton<IPlcTelemetry>(sp => sp.GetRequiredService<PlcTelemetryService>());
         services.AddHostedService(sp => sp.GetRequiredService<PlcTelemetryService>());
 
+        services.AddSingleton<IStationStartInterlock, StationStartInterlock>();
         services.AddSingleton<IToolHost, ToolHost>();
         services.AddSingleton<IToolCatalog>(sp => CreateToolCatalog(sp));
         services.AddSingleton<ITighteningTelemetry>(sp => sp.GetRequiredService<IToolCatalog>().Tightening);
         services.AddSingleton<IBarcodeTelemetry>(sp => sp.GetRequiredService<IToolCatalog>().Barcode);
         services.AddHostedService<ToolPluginHostBinder>();
-        services.AddHostedService<ProcessBoltBarcodeScanService>();
 
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<AlarmsViewModel>();

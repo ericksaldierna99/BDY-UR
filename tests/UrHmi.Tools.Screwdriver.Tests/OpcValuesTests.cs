@@ -50,4 +50,47 @@ public sealed class OpcValuesTests
         Assert.Equal(45, pair.AngleDeg);
         Assert.Equal(4.2, pair.DepthMm);
     }
+
+    [Fact]
+    public void Notification_value_property_unwraps_to_joining_result()
+    {
+        var joining = FakeOpcStructure.ResultDataType(
+            FakeOpcStructure.Joining(
+                FakeOpcStructure.ResultValue("final torque", 2.0039),
+                FakeOpcStructure.ResultValue("final angle", 1410.10),
+                FakeOpcStructure.ResultValue("final insertion depth", 12.422)));
+#pragma warning disable CS0618
+        var notification = new FakeDataChange(new DataValue(new Variant(joining)));
+#pragma warning restore CS0618
+
+        var unwrapped = OpcValues.Unwrap(notification);
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: unwrapped);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+    }
+
+    private sealed class FakeDataChange(DataValue value) : IEncodeable
+    {
+        public DataValue Value { get; } = value;
+
+        public ExpandedNodeId TypeId => ExpandedNodeId.Null;
+
+        public ExpandedNodeId BinaryEncodingId => ExpandedNodeId.Null;
+
+        public ExpandedNodeId XmlEncodingId => ExpandedNodeId.Null;
+
+        public void Encode(IEncoder encoder)
+        {
+        }
+
+        public void Decode(IDecoder decoder)
+        {
+        }
+
+        public bool IsEqual(IEncodeable? encodeable) => ReferenceEquals(this, encodeable);
+
+        public object Clone() => this;
+    }
 }

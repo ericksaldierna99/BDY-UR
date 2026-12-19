@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -36,13 +37,21 @@ public static class SpinBridgeResultDecoder
             return null;
         }
 
+        var dump = DescribeReceived(latest);
         return latest switch
         {
             byte[] bytes =>
-                $"LatestResult is {bytes.Length} undecoded bytes. JoiningResultDataType did not decode.",
+                $"LatestResult is {bytes.Length} undecoded bytes. JoiningResultDataType did not decode. {dump}",
             null => "LatestResult value is empty.",
-            _ => "Joining result did not contain overallResultValues Final Torque/Angle."
+            _ => "Joining result did not contain overallResultValues Final Torque/Angle. " + dump
         };
+    }
+
+    internal static string DescribeReceived(object? value)
+    {
+        var parts = new List<string>();
+        DescribeValue(value, parts, 0);
+        return parts.Count == 0 ? "Received empty." : "Received " + string.Join("; ", parts) + ".";
     }
 
     private static SpinBridgeMeasuredPair Merge(SpinBridgeMeasuredPair left, SpinBridgeMeasuredPair right) =>
@@ -53,6 +62,12 @@ public static class SpinBridgeResultDecoder
 
     private static SpinBridgeMeasuredPair ExtractMap(IReadOnlyDictionary<string, object?> fields)
     {
+        var fromContent = ExtractFromResultContent(fields);
+        if (fromContent.TorqueNm is not null || fromContent.AngleDeg is not null)
+        {
+            return fromContent;
+        }
+
         if (TryFindOverall(fields, out var overall, 0))
         {
             var fromOverall = ExtractOverall(overall);
@@ -80,6 +95,22 @@ public static class SpinBridgeResultDecoder
 
     private static SpinBridgeMeasuredPair Extract(object? value)
     {
+        value = OpcValues.Unwrap(value);
+        if (value is byte[] binary)
+        {
+            var fromBinary = ExtractBinary(binary);
+            if (fromBinary.TorqueNm is not null || fromBinary.AngleDeg is not null)
+            {
+                return fromBinary;
+            }
+        }
+
+        var fromContent = ExtractFromResultContent(value);
+        if (fromContent.TorqueNm is not null || fromContent.AngleDeg is not null)
+        {
+            return fromContent;
+        }
+
         if (TryFindOverall(value, out var overall, 0))
         {
             var fromOverall = ExtractOverall(overall);
@@ -94,6 +125,48 @@ public static class SpinBridgeResultDecoder
         double? depth = null;
         Walk(value, ref torque, ref angle, ref depth, [], 0);
         return new SpinBridgeMeasuredPair(torque, angle, depth);
+    }
+
+    /// <summary>
+    /// Machinery ResultDataType: LatestResult.ResultContent[0] is JoiningResultDataType
+    /// with OverallResultValues. Empty top-level OverallResultValues must not hide this.
+    /// </summary>
+    private static SpinBridgeMeasuredPair ExtractFromResultContent(object? value)
+    {
+        if (value is null || !TryGetNamedMember(value, "ResultContent", out var content) || content is null)
+        {
+            return default;
+        }
+
+        var merged = default(SpinBridgeMeasuredPair);
+        foreach (var item in Enumerate(content))
+        {
+            var joining = OpcValues.Unwrap(item) ?? item;
+            if (joining is null)
+            {
+                continue;
+            }
+
+            if (joining is byte[] binary)
+            {
+                merged = Merge(merged, ExtractBinary(binary));
+            }
+            else if (TryGetNamedMember(joining, "overallResultValues", out var overall) && overall is not null)
+            {
+                merged = Merge(merged, ExtractOverall(overall));
+            }
+            else
+            {
+                merged = Merge(merged, ExtractOverall(joining));
+            }
+
+            if (merged.TorqueNm is not null && merged.AngleDeg is not null && merged.DepthMm is not null)
+            {
+                return merged;
+            }
+        }
+
+        return merged;
     }
 
     private static SpinBridgeMeasuredPair ExtractOverall(object? overall)
@@ -129,7 +202,9 @@ public static class SpinBridgeResultDecoder
             return false;
         }
 
-        if (TryGetNamedMember(value, "overallResultValues", out overall) && overall is not null)
+        if (TryGetNamedMember(value, "overallResultValues", out overall)
+            && overall is not null
+            && HasItems(overall))
         {
             return true;
         }
@@ -347,7 +422,11 @@ public static class SpinBridgeResultDecoder
 
         switch (value)
         {
-            case byte[]:
+            case byte[] binary:
+                var fromBinary = ExtractBinary(binary);
+                torque ??= fromBinary.TorqueNm;
+                angle ??= fromBinary.AngleDeg;
+                depth ??= fromBinary.DepthMm;
                 return;
             case string text:
                 Assign(text, null, ref torque, ref angle, ref depth);
@@ -372,7 +451,7 @@ public static class SpinBridgeResultDecoder
         {
             Assign(resultName, measured, ref torque, ref angle, ref depth);
             Walk(measured, ref torque, ref angle, ref depth, visited, depthLevel + 1);
-            return;
+            // Do not return: ResultDataType may have Name plus ResultContent[0].
         }
 
         if (TryGetNamedMember(value, "ResultContent", out var body) && body is not null)
@@ -490,41 +569,243 @@ public static class SpinBridgeResultDecoder
     internal static bool IsTorqueName(string name)
     {
         var normalized = Normalize(name);
-        return normalized is "final torque (nm)" or "final torque nm" or "finaltorque" or "finaltorquenm"
-            or "torque" or "torquenm"
-            || normalized.Contains("final torque", StringComparison.Ordinal)
-            || (normalized.Contains("torque", StringComparison.Ordinal)
-                && normalized.Contains("nm", StringComparison.Ordinal)
-                && (normalized.Contains("final", StringComparison.Ordinal) || normalized is "torque nm"));
+        return normalized is "final torque" or "final torque (nm)" or "final torque nm"
+            or "finaltorque" or "finaltorquenm" or "torque" or "torquenm"
+            || ContainsIgnoreCase(normalized, "final torque")
+            || (ContainsIgnoreCase(normalized, "torque")
+                && ContainsIgnoreCase(normalized, "nm")
+                && (ContainsIgnoreCase(normalized, "final") || normalized is "torque nm"));
     }
 
     internal static bool IsAngleName(string name)
     {
         var normalized = Normalize(name);
-        return normalized is "final angle (°)" or "final angle (deg)" or "final angle deg" or "finalangle"
-            or "finalangledeg" or "angle" or "angledeg" or "angle deg"
-            || normalized.Contains("final angle", StringComparison.Ordinal)
-            || (normalized.Contains("angle", StringComparison.Ordinal)
-                && normalized.Contains("final", StringComparison.Ordinal)
-                && (normalized.Contains("deg", StringComparison.Ordinal) || normalized.Contains('°')));
+        return normalized is "final angle" or "final angle (°)" or "final angle (deg)"
+            or "final angle deg" or "finalangle" or "finalangledeg"
+            or "angle" or "angledeg" or "angle deg"
+            || ContainsIgnoreCase(normalized, "final angle")
+            || (ContainsIgnoreCase(normalized, "angle")
+                && ContainsIgnoreCase(normalized, "final")
+                && (ContainsIgnoreCase(normalized, "deg") || normalized.Contains('°')));
     }
 
     internal static bool IsDepthName(string name)
     {
         var normalized = Normalize(name);
-        return normalized.Contains("insertion depth", StringComparison.Ordinal)
-            || normalized is "final insertion depth (mm)" or "finalinsertiondepth";
+        return ContainsIgnoreCase(normalized, "insertion depth")
+            || normalized is "final insertion depth" or "final insertion depth (mm)"
+            or "finalinsertiondepth";
     }
 
     internal static bool IsOverallName(string name) =>
         Normalize(name).Replace(" ", "", StringComparison.Ordinal)
             .Contains("overallresultvalues", StringComparison.Ordinal);
 
+    private static bool HasItems(object? value)
+    {
+        value = OpcValues.Unwrap(value);
+        switch (value)
+        {
+            case null:
+                return false;
+            case string or byte[] or XNode or XmlNode or IDictionary:
+                return true;
+            case IEnumerable enumerable:
+                foreach (var _ in enumerable)
+                {
+                    return true;
+                }
+
+                return false;
+            default:
+                return true;
+        }
+    }
+
     private static bool NamesEqual(string actual, string expected) =>
         string.Equals(
-            Normalize(actual).Replace(" ", "", StringComparison.Ordinal),
-            Normalize(expected).Replace(" ", "", StringComparison.Ordinal),
+            Normalize(OpcValues.FieldKey(actual)).Replace(" ", "", StringComparison.Ordinal),
+            Normalize(OpcValues.FieldKey(expected)).Replace(" ", "", StringComparison.Ordinal),
             StringComparison.OrdinalIgnoreCase);
+
+    private static SpinBridgeMeasuredPair ExtractBinary(byte[] data)
+    {
+        double? torque = null;
+        double? angle = null;
+        double? depth = null;
+        foreach (var (name, index) in FindUtf8Names(data))
+        {
+            if (!TryReadDoubleAfter(data, index + Encoding.UTF8.GetByteCount(name), out var number))
+            {
+                continue;
+            }
+
+            Assign(name, number, ref torque, ref angle, ref depth);
+            if (torque is not null && angle is not null && depth is not null)
+            {
+                break;
+            }
+        }
+
+        return new SpinBridgeMeasuredPair(torque, angle, depth);
+    }
+
+    private static IEnumerable<(string Name, int Index)> FindUtf8Names(byte[] data)
+    {
+        string[] names =
+        [
+            "final insertion depth",
+            "Final Insertion Depth (mm)",
+            "final torque",
+            "Final Torque (Nm)",
+            "final angle",
+            "Final Angle (°)",
+            "Final Angle (deg)"
+        ];
+
+        foreach (var name in names)
+        {
+            var needle = Encoding.UTF8.GetBytes(name);
+            var index = IndexOf(data, needle);
+            if (index >= 0)
+            {
+                yield return (name, index);
+            }
+        }
+    }
+
+    private static int IndexOf(byte[] haystack, byte[] needle)
+    {
+        if (needle.Length == 0 || haystack.Length < needle.Length)
+        {
+            return -1;
+        }
+
+        var end = haystack.Length - needle.Length;
+        for (var i = 0; i <= end; i++)
+        {
+            var matched = true;
+            for (var j = 0; j < needle.Length; j++)
+            {
+                if (haystack[i + j] != needle[j])
+                {
+                    matched = false;
+                    break;
+                }
+            }
+
+            if (matched)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool TryReadDoubleAfter(byte[] data, int start, out double number)
+    {
+        var limit = Math.Min(data.Length - 9, start + 96);
+        for (var i = Math.Max(0, start); i <= limit; i++)
+        {
+            if (data[i] != 11)
+            {
+                continue;
+            }
+
+            number = BitConverter.ToDouble(data, i + 1);
+            if (!double.IsNaN(number) && !double.IsInfinity(number) && Math.Abs(number) < 1_000_000)
+            {
+                return true;
+            }
+        }
+
+        number = 0;
+        return false;
+    }
+
+    private static void DescribeValue(object? value, List<string> parts, int depth)
+    {
+        if (parts.Count >= 10 || depth > 5)
+        {
+            return;
+        }
+
+        switch (value)
+        {
+            case null:
+                parts.Add("null");
+                return;
+            case byte[] bytes:
+                parts.Add($"{bytes.Length} undecoded bytes");
+                return;
+            case string text:
+                parts.Add(LooksLikeJson(text) ? "JSON string" : $"string '{TrimDump(text, 40)}'");
+                return;
+            case IDictionary dictionary:
+                var keys = new List<string>();
+                object? content = null;
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    var key = Convert.ToString(entry.Key, CultureInfo.InvariantCulture);
+                    if (key is not null)
+                    {
+                        keys.Add(OpcValues.FieldKey(key));
+                    }
+
+                    if (key is not null && NamesEqual(key, "ResultContent"))
+                    {
+                        content = entry.Value;
+                    }
+                }
+
+                parts.Add("Dictionary keys=" + string.Join(",", keys.Take(8)));
+                if (content is not null)
+                {
+                    DescribeResultContent(content, parts, depth + 1);
+                }
+
+                return;
+            case IEnumerable enumerable and not string:
+                DescribeResultContent(enumerable, parts, depth);
+                return;
+            default:
+                parts.Add(value.GetType().Name);
+                foreach (var (name, member) in Members(value))
+                {
+                    if (NamesEqual(name, "ResultContent"))
+                    {
+                        DescribeResultContent(member, parts, depth + 1);
+                    }
+                }
+
+                return;
+        }
+    }
+
+    private static void DescribeResultContent(object? content, List<string> parts, int depth)
+    {
+        var items = Enumerate(content).ToArray();
+        parts.Add($"ResultContent[{items.Length}]");
+        if (items.Length == 0)
+        {
+            return;
+        }
+
+        DescribeValue(OpcValues.Unwrap(items[0]) ?? items[0], parts, depth + 1);
+    }
+
+    private static bool LooksLikeJson(string text)
+    {
+        var start = text.AsSpan().TrimStart();
+        return start.Length > 0 && start[0] is '{' or '[';
+    }
+
+    private static string TrimDump(string text, int max)
+    {
+        var trimmed = text.Trim();
+        return trimmed.Length <= max ? trimmed : trimmed[..max] + "…";
+    }
 
     private static string Normalize(string name)
     {
@@ -545,11 +826,17 @@ public static class SpinBridgeResultDecoder
             ?.Trim()
     };
 
+    private static bool ContainsIgnoreCase(string text, string value) =>
+        text.Contains(value, StringComparison.OrdinalIgnoreCase);
+
+    private static bool EqualsAnyIgnoreCase(string actual, params string[] names) =>
+        names.Any(name => string.Equals(actual, name, StringComparison.OrdinalIgnoreCase));
+
     private static bool IsNameProperty(string name) =>
-        name is "Name" or "name" or "BrowseName" or "DisplayName" or "Text";
+        EqualsAnyIgnoreCase(name, "Name", "BrowseName", "DisplayName", "Text");
 
     private static bool IsPhysicalQuantityProperty(string name) =>
-        name is "PhysicalQuantity" or "physicalQuantity";
+        EqualsAnyIgnoreCase(name, "PhysicalQuantity");
 
     private static string? NameFromPhysicalQuantity(object? value)
     {
@@ -586,11 +873,11 @@ public static class SpinBridgeResultDecoder
     }
 
     private static bool IsMeasuredProperty(string name) =>
-        name is "MeasuredValue" or "measuredValue" or "Measured" or "measured";
+        EqualsAnyIgnoreCase(name, "MeasuredValue", "Measured");
 
     private static bool IsValueProperty(string name) =>
         IsMeasuredProperty(name)
-        || name is "Value" or "value" or "ResultValue" or "Body";
+        || EqualsAnyIgnoreCase(name, "Value", "ResultValue", "Body");
 
     private static bool TryExtractMeasured(object? value, out double number)
     {

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Application.Jog;
 using UrHmi.Application.Telemetry;
+using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Alarms;
 using UrHmi.Domain.Indicators;
@@ -64,10 +65,11 @@ public sealed class DashboardStationButtonsTests
     }
 
     [Fact]
-    public async Task Reset_always_stops_initializes_and_goes_home()
+    public async Task Reset_pulses_plc_only_after_home_is_confirmed()
     {
-        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
-        var jog = new RecordingJog();
+        var trace = new List<string>();
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false)) { Trace = trace };
+        var jog = new RecordingJog { Trace = trace };
         using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
 
         Assert.True(sut.ResetStationCommand.CanExecute(null));
@@ -75,20 +77,98 @@ public sealed class DashboardStationButtonsTests
 
         var write = Assert.Single(plc.Writes);
         Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonReset]);
-        Assert.Equal(["stop", "initialize", "home"], jog.Actions);
+        Assert.Equal(["stop", "initialize", "z-home", "plc"], trace);
     }
 
     [Fact]
     public async Task Reset_on_protective_stop_still_stops_initializes_and_homes()
     {
-        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
-        var jog = new RecordingJog();
+        var trace = new List<string>();
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false)) { Trace = trace };
+        var jog = new RecordingJog { Trace = trace };
         using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("PROTECTIVE_STOP"));
 
         await sut.ResetStationCommand.ExecuteAsync(null);
 
         Assert.Equal(true, Assert.Single(plc.Writes).Tags[PlcLogicalKeys.ButtonReset]);
-        Assert.Equal(["stop", "initialize", "home"], jog.Actions);
+        Assert.Equal(["stop", "initialize", "z-home", "plc"], trace);
+    }
+
+    [Fact]
+    public async Task Reset_skips_plc_when_home_is_not_confirmed()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
+        var jog = new RecordingJog { ArriveHome = false };
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
+
+        await sut.ResetStationCommand.ExecuteAsync(null);
+
+        Assert.Empty(plc.Writes);
+        Assert.Equal(["stop", "initialize", "z-home"], jog.Actions);
+    }
+
+    [Fact]
+    public async Task Reset_button_stays_disabled_until_hold_after_plc()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: false));
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
+        sut.ResetHoldAfterPlc = TimeSpan.FromMilliseconds(120);
+
+        var task = sut.ResetStationCommand.ExecuteAsync(null);
+        await Task.Delay(30);
+        Assert.False(sut.ResetStationCommand.CanExecute(null));
+        Assert.Single(plc.Writes);
+
+        await task;
+        Assert.True(sut.ResetStationCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Stop_keeps_start_disabled_until_reset_completes()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
+
+        await sut.StopStationCommand.ExecuteAsync(null);
+        plc.Publish(Snapshot(running: false));
+
+        Assert.False(sut.IsStationRunning);
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+        Assert.True(sut.ResetStationCommand.CanExecute(null));
+
+        await sut.ResetStationCommand.ExecuteAsync(null);
+        Assert.True(sut.StartStationCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Failed_reset_does_not_reenable_start_after_stop()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
+        var jog = new RecordingJog { ArriveHome = false };
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
+
+        await sut.StopStationCommand.ExecuteAsync(null);
+        plc.Publish(Snapshot(running: false));
+        await sut.ResetStationCommand.ExecuteAsync(null);
+
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Unit_not_ready_stop_blocks_dashboard_start_until_reset()
+    {
+        var interlock = new StationStartInterlock();
+        using var sut = CreateViewModel(
+            new RecordingPlcTelemetry(Snapshot(running: false)),
+            startInterlock: interlock);
+
+        Assert.True(sut.StartStationCommand.CanExecute(null));
+        interlock.BlockAfterStop();
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+        interlock.ReleaseAfterReset();
+        Assert.True(sut.StartStationCommand.CanExecute(null));
     }
 
     [Fact]
@@ -151,15 +231,21 @@ public sealed class DashboardStationButtonsTests
         RecordingPlcTelemetry plc,
         QuietPrompt? prompt = null,
         RecordingJog? jog = null,
-        RobotSnapshot? robot = null)
+        RobotSnapshot? robot = null,
+        IStationStartInterlock? startInterlock = null)
     {
-        return new DashboardViewModel(
+        var vm = new DashboardViewModel(
             new StubRobotTelemetry(robot ?? DisconnectedRobot()),
             plc,
             new StubAlarms(),
             jog ?? new RecordingJog(),
             prompt ?? new QuietPrompt(),
-            new ImmediateDispatcher());
+            new ImmediateDispatcher(),
+            startInterlock: startInterlock)
+        {
+            ResetHoldAfterPlc = TimeSpan.Zero
+        };
+        return vm;
     }
 
     private static RobotSnapshot DisconnectedRobot(string? safety = null) =>
@@ -215,9 +301,20 @@ public sealed class DashboardStationButtonsTests
 
         public RecordingPlcTelemetry(PlcSnapshot current) => Current = current;
 
-        public PlcSnapshot Current { get; }
+        public PlcSnapshot Current { get; private set; }
+
+        public void Publish(PlcSnapshot snapshot)
+        {
+            Current = snapshot;
+            foreach (var observer in _observers.ToArray())
+            {
+                observer.OnNext(snapshot);
+            }
+        }
 
         public List<PlcWriteRequest> Writes { get; } = [];
+
+        public List<string>? Trace { get; set; }
 
         public WriteOutcome WriteOutcome { get; set; } = WriteOutcome.Accepted;
 
@@ -228,6 +325,7 @@ public sealed class DashboardStationButtonsTests
         public Task<WriteResult> WriteAsync(PlcWriteRequest request, CancellationToken cancellationToken = default)
         {
             Writes.Add(request);
+            Trace?.Add("plc");
             return Task.FromResult(new WriteResult(WriteOutcome, request.CorrelationId, WriteMessage));
         }
 
@@ -261,6 +359,10 @@ public sealed class DashboardStationButtonsTests
     {
         public List<string> Actions { get; } = [];
 
+        public List<string>? Trace { get; set; }
+
+        public bool ArriveHome { get; set; } = true;
+
         public IReadOnlyList<SavedJogPose> Slots { get; } = SavedJogPose.EmptySlots();
 
         public bool IsFreedriveActive => false;
@@ -278,20 +380,38 @@ public sealed class DashboardStationButtonsTests
             Action<string>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            Actions.Add("initialize");
+            Record("initialize");
             return Task.FromResult(JogResult.Ok("initialized"));
         }
 
         public Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
         {
-            Actions.Add("stop");
+            Record("stop");
             return Task.FromResult(JogResult.Ok("Stopped"));
         }
 
         public Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
         {
-            Actions.Add("home");
+            Record("home");
             return Task.FromResult(JogResult.Ok("Moving to Home."));
+        }
+
+        public Task<JogResult> SetBaseZThenGoHomeAsync(
+            RobotSnapshot snapshot,
+            Func<RobotSnapshot> live,
+            CancellationToken cancellationToken = default)
+        {
+            Record("z-home");
+            return Task.FromResult(
+                ArriveHome
+                    ? JogResult.Ok("At Home (RTDE pose).")
+                    : JogResult.Fail("Timed out waiting for Home on RTDE pose. PLC reset was not sent."));
+        }
+
+        private void Record(string action)
+        {
+            Actions.Add(action);
+            Trace?.Add(action);
         }
 
         public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>

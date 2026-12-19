@@ -38,6 +38,15 @@ public sealed class JsonFileConfigStoreTests
             Assert.Contains(
                 loaded.Plc.TagMap.Reads,
                 tag => tag.Key == "process.bolt" && tag.CipTag == "HMI_BOLT_TRACKER" && tag.DataType == "DINT");
+            Assert.Contains(
+                loaded.Plc.TagMap.Reads,
+                tag => tag.Key == "scanner.trigger" && tag.CipTag == "HMI_TriggerScanner" && tag.DataType == "BOOL");
+            Assert.Contains(
+                loaded.Plc.TagMap.Writes,
+                tag => tag.Key == "scanner.unitReady" && tag.CipTag == "HMI_UnitReady" && tag.DataType == "BOOL" && tag.PulseMs == 3000);
+            Assert.Contains(
+                loaded.Plc.TagMap.Writes,
+                tag => tag.Key == "scanner.unitNotReady" && tag.CipTag == "HMI_UnitNotReady" && tag.DataType == "BOOL" && tag.PulseMs == 200);
             Assert.Equal(0, loaded.Process.ScrewLimits.TorqueNmMin);
             Assert.Equal(10, loaded.Process.ScrewLimits.TorqueNmMax);
             Assert.Contains(loaded.Plc.TagMap.Writes, tag => tag.Key == "button.start");

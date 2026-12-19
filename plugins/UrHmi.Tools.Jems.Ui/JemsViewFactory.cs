@@ -6,6 +6,11 @@ namespace UrHmi.Tools.Jems.Ui;
 
 public sealed class JemsViewFactory : IToolViewFactory
 {
+    public JemsViewFactory()
+    {
+        JemsPrompts.Current = new MessageBoxJemsPrompt();
+    }
+
     public Type ViewModelType => typeof(JemsViewModel);
 
     public Type ViewType => typeof(JemsPluginView);
