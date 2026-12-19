@@ -389,8 +389,35 @@ public sealed class SpinBridgeOpcUaClient : ISpinBridgeClient
             return;
         }
 
+        var sources = new List<string>();
+        try
+        {
+            var walked = await WalkAsync(
+                    SpinBridgeNodes.ObjectsFolder,
+                    [SpinBridgeNodes.TighteningSystemName, SpinBridgeNodes.ResultManagementName],
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(walked))
+            {
+                sources.Add(walked);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException
+            || !cancellationToken.IsCancellationRequested)
+        {
+            _subscribeError = $"ResultManagement browse: {ex.Message}";
+        }
+
+        foreach (var id in SpinBridgeNodes.ResultManagementIds)
+        {
+            if (!sources.Contains(id, StringComparer.Ordinal))
+            {
+                sources.Add(id);
+            }
+        }
+
         string? last = null;
-        foreach (var source in SpinBridgeNodes.ResultManagementIds)
+        foreach (var source in sources)
         {
             try
             {
@@ -408,7 +435,7 @@ public sealed class SpinBridgeOpcUaClient : ISpinBridgeClient
         }
 
         _subscribeError = last is null
-            ? "ResultReadyEventType subscribe on ResultManagement ns=1;i=5011 failed."
+            ? "ResultReadyEventType subscribe on ResultManagement failed."
             : $"ResultReadyEventType subscribe: {last}";
     }
 
@@ -466,8 +493,31 @@ public sealed class SpinBridgeOpcUaClient : ISpinBridgeClient
 
     private async Task<string?> ResolveLatestResultAsync(CancellationToken cancellationToken)
     {
+        foreach (var id in SpinBridgeNodes.LatestResultIds)
+        {
+            try
+            {
+                var value = await _channel.ReadValueAsync(id, cancellationToken).ConfigureAwait(false);
+                if (value is not null)
+                {
+                    _resolveError = null;
+                    return id;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException
+                || !cancellationToken.IsCancellationRequested)
+            {
+                _resolveError = $"{id}: {ex.Message}";
+            }
+        }
+
         (string Start, string[] Path, string Label)[] candidates =
         [
+            (
+                SpinBridgeNodes.ObjectsFolder,
+                SpinBridgeNodes.PathFromObjects,
+                "Objects i=85 TighteningSystem/ResultManagement/Results/LatestResult"
+            ),
             (
                 SpinBridgeNodes.TighteningSystemAbsolute,
                 SpinBridgeNodes.PathFromTighteningSystem,

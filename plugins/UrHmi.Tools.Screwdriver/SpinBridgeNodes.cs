@@ -11,14 +11,24 @@ internal static class SpinBridgeNodes
     public const string MachineryResultNamespaceUri = "http://opcfoundation.org/UA/Machinery/Result/";
     public const string IjtBaseNamespaceUri = "http://opcfoundation.org/UA/IJT/Base/";
 
-    /// <summary>Objects / TighteningSystem in the Spin guide (ns=1;i=5003).</summary>
+    /// <summary>OPC UA Objects folder (ns=0;i=85). Name-walk TighteningSystem from here when namespace indexes shift.</summary>
+    public const string ObjectsFolder = "i=85";
+
+    /// <summary>Objects / TighteningSystem in the Spin guide (ns=1;i=5003 on older firmware).</summary>
     public const string TighteningSystem = "ns=1;i=5003";
 
-    /// <summary>ResultManagement event source and Results parent (ns=1;i=5011).</summary>
+    /// <summary>ResultManagement event source and Results parent (ns=1;i=5011 on older firmware).</summary>
     public const string ResultManagement = "ns=1;i=5011";
+
+    /// <summary>
+    /// LatestResult on the swapped SDV35 (UAExpert: NS9 Numeric 6006,
+    /// ResultManagement/Results/LatestResult at 192.168.37.9).
+    /// </summary>
+    public const string LatestResult = "ns=9;i=6006";
 
     public const string TighteningSystemAbsolute = "nsu=" + NamespaceUri + ";i=5003";
     public const string ResultManagementAbsolute = "nsu=" + NamespaceUri + ";i=5011";
+    public const string LatestResultAbsolute = "nsu=" + NamespaceUri + ";i=6006";
 
     /// <summary>
     /// ResultReadyEventType in OPC 40001-101. Spin UAExpert: SimpleEvents &gt;
@@ -48,6 +58,20 @@ internal static class SpinBridgeNodes
     [
         TighteningSystemAbsolute,
         TighteningSystem
+    ];
+
+    public static readonly string[] LatestResultIds =
+    [
+        LatestResult,
+        LatestResultAbsolute
+    ];
+
+    public static readonly string[] PathFromObjects =
+    [
+        TighteningSystemName,
+        ResultManagementName,
+        ResultsName,
+        LatestResultName
     ];
 
     public static readonly string[] PathFromTighteningSystem =

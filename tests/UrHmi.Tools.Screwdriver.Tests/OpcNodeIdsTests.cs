@@ -25,4 +25,11 @@ public sealed class OpcNodeIdsTests
         var local = OpcNodeIds.Resolve("ns=1;i=5011", new NamespaceTable());
         Assert.Equal("ns=1;i=5011", local.ToString());
     }
+
+    [Fact]
+    public void Ns9_latest_result_parses_without_the_namespace_table_uri()
+    {
+        var local = OpcNodeIds.Resolve(SpinBridgeNodes.LatestResult, new NamespaceTable());
+        Assert.Equal("ns=9;i=6006", local.ToString());
+    }
 }
