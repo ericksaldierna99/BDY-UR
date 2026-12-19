@@ -1,5 +1,6 @@
 using System.Text.Json;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Process;
 using UrHmi.Tools.Jems;
 
 namespace UrHmi.Tools.Jems.Tests;
@@ -329,8 +330,39 @@ public sealed class JemsConfigStoreTests
     [Fact]
     public void BuildCompleteWipBody_uses_number_when_digits_else_string()
     {
-        Assert.Equal("""{"wipId":7249423}""", JemsConfiguration.BuildCompleteWipBody("7249423"));
-        Assert.Equal("""{"wipId":"WIP-77"}""", JemsConfiguration.BuildCompleteWipBody("WIP-77"));
+        using var numeric = JsonDocument.Parse(JemsConfiguration.BuildCompleteWipBody("7249423"));
+        Assert.Equal(7249423, numeric.RootElement.GetProperty("wipId").GetInt64());
+        using var text = JsonDocument.Parse(JemsConfiguration.BuildCompleteWipBody("WIP-77"));
+        Assert.Equal("WIP-77", text.RootElement.GetProperty("wipId").GetString());
         Assert.DoesNotContain("resourceName", JemsConfiguration.BuildCompleteWipBody("7249423"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildCompleteWipBody_includes_single_wip_mode_and_torque_angle_measurements()
+    {
+        var screws = new (double TorqueNm, double AngleDeg)[17];
+        screws[0] = (5.4, 83.1);
+        screws[16] = (4.68, 217.2);
+        var json = JemsConfiguration.BuildCompleteWipBody("7249423", screws, ScrewLimits.CreateDefault());
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        Assert.True(root.GetProperty("isSingleWipMode").GetBoolean());
+        var measurements = root.GetProperty("measurements");
+        Assert.Equal(34, measurements.GetArrayLength());
+        Assert.Equal("Screw_1_Torque", measurements[0].GetProperty("measurementLabel").GetString());
+        Assert.Equal("5.40", measurements[0].GetProperty("measurementData").GetString());
+        Assert.Equal("0.00", measurements[0].GetProperty("lowerLimit").GetString());
+        Assert.Equal("10.00", measurements[0].GetProperty("upperLimit").GetString());
+        Assert.True(measurements[0].GetProperty("failOnLimits").GetBoolean());
+        Assert.Equal("Screw_1_Angle", measurements[1].GetProperty("measurementLabel").GetString());
+        Assert.Equal("83.1", measurements[1].GetProperty("measurementData").GetString());
+        Assert.Equal("0.0", measurements[1].GetProperty("lowerLimit").GetString());
+        Assert.Equal("360.0", measurements[1].GetProperty("upperLimit").GetString());
+        Assert.Equal("Screw_17_Torque", measurements[32].GetProperty("measurementLabel").GetString());
+        Assert.Equal("4.68", measurements[32].GetProperty("measurementData").GetString());
+        Assert.Equal("Screw_17_Angle", measurements[33].GetProperty("measurementLabel").GetString());
+        Assert.Equal("217.2", measurements[33].GetProperty("measurementData").GetString());
+        Assert.DoesNotContain("depth", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("resourceName", json, StringComparison.Ordinal);
     }
 }

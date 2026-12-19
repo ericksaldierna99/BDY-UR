@@ -22,6 +22,7 @@ public sealed class ScrewingDatabaseToolModuleTests
         Assert.Empty(module.RequiredPlcTags);
         Assert.False(module.ShowInToolManagement);
         Assert.False(typeof(IToolViewFactory).IsAssignableFrom(typeof(ScrewingDatabaseToolModule)));
+        Assert.True(typeof(IScrewingMeasurements).IsAssignableFrom(typeof(ScrewingDatabaseToolModule)));
     }
 
     [Fact]

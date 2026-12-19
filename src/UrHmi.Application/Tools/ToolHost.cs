@@ -1,8 +1,10 @@
 using UrHmi.Application.Authorization;
 using UrHmi.Application.Jog;
 using UrHmi.Application.Telemetry;
+using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 using UrHmi.Tools.Abstractions;
 
@@ -24,7 +26,8 @@ public sealed class ToolHost : IToolHost
         IPlcChannel channel,
         IAuthorizationService authorization,
         IRobotJogService? jog = null,
-        IStationStartInterlock? startInterlock = null)
+        IStationStartInterlock? startInterlock = null,
+        HmiConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(plc);
         ArgumentNullException.ThrowIfNull(robot);
@@ -40,6 +43,7 @@ public sealed class ToolHost : IToolHost
         _robot = robot;
         _jog = jog;
         _startInterlock = startInterlock;
+        ScrewLimits = configuration?.Process.ScrewLimits ?? ScrewLimits.CreateDefault();
     }
 
     public IObservable<PlcSnapshot> Plc { get; }
@@ -52,12 +56,22 @@ public sealed class ToolHost : IToolHost
 
     public ITighteningTelemetry? Tightening { get; private set; }
 
+    public IScrewingMeasurements? Screwing { get; private set; }
+
+    public ScrewLimits ScrewLimits { get; }
+
     public void AttachTelemetry(IBarcodeTelemetry barcode, ITighteningTelemetry tightening)
     {
         ArgumentNullException.ThrowIfNull(barcode);
         ArgumentNullException.ThrowIfNull(tightening);
         Barcode = barcode;
         Tightening = tightening;
+    }
+
+    public void AttachScrewing(IScrewingMeasurements measurements)
+    {
+        ArgumentNullException.ThrowIfNull(measurements);
+        Screwing = measurements;
     }
 
     public async Task<WriteResult> WritePlcAsync(

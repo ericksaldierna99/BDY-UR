@@ -48,6 +48,70 @@ public sealed class JemsStationGateTests
     }
 
     [Fact]
+    public async Task Screw_17_success_posts_complete_wip_for_the_cycle_serial()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10","WipId":7249423}"""),
+            startWip: new JemsHttpResult(200, """{"started":true}"""),
+            autoAssembleWip: new JemsHttpResult(200, """{"assembled":true}"""),
+            completeWip: new JemsHttpResult(200, """{"completed":true}"""));
+        var screws = new (double TorqueNm, double AngleDeg)[17];
+        screws[16] = (4.68, 217.2);
+        var host = new GateHost { Screwing = new StubScrewing("SN-READY", screws) };
+        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-READY");
+        await IdleAsync(sut);
+        Assert.Equal(0, auth.CompleteWipCalls);
+
+        host.PublishBolt(16);
+        host.PublishRobotBits(0);
+        host.PublishRobotBits(1u << ScrewOverlayGpbo.SuccessBit);
+        await Task.Delay(30);
+        Assert.Equal(0, auth.CompleteWipCalls);
+
+        host.PublishRobotBits(0);
+        host.PublishBolt(17);
+        host.PublishRobotBits(1u << ScrewOverlayGpbo.SuccessBit);
+        await WaitForCompleteAsync(auth);
+
+        Assert.Equal(1, auth.CompleteWipCalls);
+        Assert.Equal("7249423", auth.LastCompleteWipId);
+        Assert.Equal(JemsConfiguration.DefaultCompleteWipUrl, auth.LastCompleteWipUrl);
+        Assert.Equal("token", auth.LastCompleteWipUserToken);
+        Assert.Equal(screws, auth.LastCompleteScrews);
+        Assert.Equal(ScrewLimits.CreateDefault(), auth.LastCompleteLimits);
+    }
+
+    [Fact]
+    public async Task Screw_fail_does_not_complete_wip()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10","WipId":7249423}"""));
+        var host = new GateHost();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-READY");
+        await IdleAsync(sut);
+        host.PublishBolt(17);
+        host.PublishRobotBits(0);
+        host.PublishRobotBits(1u << ScrewOverlayGpbo.FailedBit);
+        await Task.Delay(30);
+
+        Assert.Equal(0, auth.CompleteWipCalls);
+        host.PublishRobotBits(0);
+        host.PublishRobotBits(1u << ScrewOverlayGpbo.SuccessBit);
+        await Task.Delay(30);
+        Assert.Equal(0, auth.CompleteWipCalls);
+    }
+
+    [Fact]
     public async Task Ready_without_wipid_still_pulses_ready_and_skips_start()
     {
         var auth = new RecordingAuthClient(
@@ -314,6 +378,20 @@ public sealed class JemsStationGateTests
         Assert.Empty(host.Writes);
     }
 
+    private static async Task WaitForCompleteAsync(RecordingAuthClient auth)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (auth.CompleteWipCalls == 0)
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Complete Wip was not posted.");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
     private static JemsConfiguration DefaultConfig() =>
         JemsConfiguration.CreateDefault() with { User = "cell", Password = "pw" };
 
@@ -348,6 +426,7 @@ public sealed class JemsStationGateTests
     private sealed class GateHost : IToolHost, IAlarmSink
     {
         private readonly SnapshotFeed<PlcSnapshot> _plc = new(PlcSnapshot.Empty(DateTimeOffset.UtcNow));
+        private readonly SnapshotFeed<RobotSnapshot> _robot = new(RobotSnapshot.Empty(DateTimeOffset.UtcNow));
         private readonly SnapshotFeed<BarcodeSnapshot> _barcode = new(BarcodeSnapshot.Unavailable());
         private readonly List<PlcWriteRequest> _writes = [];
         private readonly TaskCompletionSource<bool> _wrote = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -366,12 +445,13 @@ public sealed class JemsStationGateTests
 
         public IObservable<PlcSnapshot> Plc => _plc;
 
-        public IObservable<RobotSnapshot> Robot { get; } =
-            new SnapshotFeed<RobotSnapshot>(RobotSnapshot.Empty(DateTimeOffset.UtcNow));
+        public IObservable<RobotSnapshot> Robot => _robot;
 
         public IAlarmSink Alarms => this;
 
         public IBarcodeTelemetry Barcode { get; }
+
+        public IScrewingMeasurements? Screwing { get; set; }
 
         public int StopCalls { get; private set; }
 
@@ -444,6 +524,44 @@ public sealed class JemsStationGateTests
             _barcode.Publish(new BarcodeSnapshot(
                 new ChannelHealth(BarcodeSnapshot.ChannelId, LinkState.Connected, now, TimeSpan.Zero, null),
                 TimedValue<string>.Live(serial, now)));
+        }
+
+        public void PublishBolt(int bolt)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var tags = new Dictionary<string, PlcValue>
+            {
+                [PlcLogicalKeys.ProcessBolt] = new(PlcLogicalKeys.ProcessBolt, bolt, now, Freshness.Live)
+            };
+            _plc.Publish(new PlcSnapshot(
+                now,
+                new ChannelHealth(ChannelIds.Plc, LinkState.Connected, now, TimeSpan.Zero, null),
+                TimedValue<IReadOnlyDictionary<string, PlcValue>>.Live(tags, now),
+                LastWrite: null));
+        }
+
+        public void PublishRobotBits(uint bits, Freshness freshness = Freshness.Live)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var registers = freshness == Freshness.Unavailable
+                ? TimedValue<uint>.Unavailable()
+                : new TimedValue<uint>(bits, now, freshness);
+            _robot.Publish(new RobotSnapshot(
+                now,
+                ChannelHealth.Disconnected(ChannelIds.RobotDashboard),
+                freshness == Freshness.Unavailable
+                    ? ChannelHealth.Disconnected(ChannelIds.RobotRtde)
+                    : new ChannelHealth(ChannelIds.RobotRtde, LinkState.Connected, now, TimeSpan.Zero, null),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<string>.Unavailable(),
+                TimedValue<TcpPose>.Unavailable(),
+                TimedValue<JointPose>.Unavailable(),
+                TimedValue<double>.Unavailable(),
+                freshness == Freshness.Unavailable ? null : now,
+                registers));
         }
 
         void IAlarmSink.Raise(AlarmRecord alarm)

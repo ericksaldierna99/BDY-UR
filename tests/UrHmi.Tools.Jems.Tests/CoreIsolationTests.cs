@@ -208,6 +208,15 @@ public sealed class CoreIsolationTests
         Assert.Contains("RouteStepTimeoutPopup", gate, StringComparison.Ordinal);
         Assert.Contains("StartWipAsync", gate, StringComparison.Ordinal);
         Assert.Contains("AutoAssembleWipAsync", gate, StringComparison.Ordinal);
+        Assert.Contains("CompleteWipAsync", gate, StringComparison.Ordinal);
+        Assert.Contains("ScrewOverlayGpbo.SuccessActive", gate, StringComparison.Ordinal);
+        Assert.Contains("ScrewOverlayLayout.Count", gate, StringComparison.Ordinal);
+        var completeBody = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "JemsConfiguration.cs"));
+        Assert.Contains("isSingleWipMode", completeBody, StringComparison.Ordinal);
+        Assert.Contains("Screw_{n}_Torque", completeBody, StringComparison.Ordinal);
+        Assert.Contains("Screw_{n}_Angle", completeBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("depthMm", completeBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Final Insertion", completeBody, StringComparison.Ordinal);
         var readyWrite = gate.IndexOf("[PlcLogicalKeys.ScannerUnitReady] = true", StringComparison.Ordinal);
         var startWip = gate.LastIndexOf("StartWipAsync", StringComparison.Ordinal);
         Assert.True(readyWrite >= 0 && startWip > readyWrite);

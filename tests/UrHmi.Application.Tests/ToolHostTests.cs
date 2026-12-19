@@ -6,6 +6,7 @@ using UrHmi.Domain;
 using UrHmi.Domain.Alarms;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 
 namespace UrHmi.Application.Tests;
@@ -66,11 +67,15 @@ public sealed class ToolHostTests
 
         Assert.Null(host.Barcode);
         Assert.Null(host.Tightening);
+        Assert.Null(host.Screwing);
 
         host.AttachTelemetry(NullBarcodeTelemetry.Instance, NullTighteningTelemetry.Instance);
+        host.AttachScrewing(NullScrewingMeasurements.Instance);
 
         Assert.Same(NullBarcodeTelemetry.Instance, host.Barcode);
         Assert.Same(NullTighteningTelemetry.Instance, host.Tightening);
+        Assert.Same(NullScrewingMeasurements.Instance, host.Screwing);
+        Assert.Equal(ScrewLimits.CreateDefault(), host.ScrewLimits);
     }
 
     [Fact]

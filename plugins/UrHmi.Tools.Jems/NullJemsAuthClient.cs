@@ -1,3 +1,5 @@
+using UrHmi.Domain.Process;
+
 namespace UrHmi.Tools.Jems;
 
 internal sealed class NullJemsAuthClient : IJemsAuthClient
@@ -60,12 +62,16 @@ internal sealed class NullJemsAuthClient : IJemsAuthClient
         string completeWipUrl,
         string wipId,
         string userToken,
+        IReadOnlyList<(double TorqueNm, double AngleDeg)>? screws = null,
+        ScrewLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         _ = completeWipUrl;
         _ = wipId;
         _ = userToken;
+        _ = screws;
+        _ = limits;
         return Task.FromResult(new JemsHttpResult(0, string.Empty));
     }
 }

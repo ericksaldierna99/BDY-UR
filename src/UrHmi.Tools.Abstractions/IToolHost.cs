@@ -1,5 +1,6 @@
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 
 namespace UrHmi.Tools.Abstractions;
@@ -24,6 +25,15 @@ public interface IToolHost
     /// </summary>
     ITighteningTelemetry? Tightening => null;
 
+    /// <summary>
+    /// Saved Screwing Database torque/angle, when that plugin is loaded.
+    /// Default is null so existing hosts and tests do not break.
+    /// </summary>
+    IScrewingMeasurements? Screwing => null;
+
+    /// <summary>Settings pass window used for Complete Wip limit strings.</summary>
+    ScrewLimits ScrewLimits => ScrewLimits.CreateDefault();
+
     Task<WriteResult> WritePlcAsync(PlcWriteRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -39,6 +49,14 @@ public interface IToolHost
     /// Default is a no-op so existing hosts do not break.
     /// </summary>
     void AttachTelemetry(IBarcodeTelemetry barcode, ITighteningTelemetry tightening)
+    {
+    }
+
+    /// <summary>
+    /// Attaches Screwing Database measurements after the tool catalog is built.
+    /// Default is a no-op so existing hosts do not break.
+    /// </summary>
+    void AttachScrewing(IScrewingMeasurements measurements)
     {
     }
 }

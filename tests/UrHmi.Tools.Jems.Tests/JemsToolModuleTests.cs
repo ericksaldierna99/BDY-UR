@@ -90,6 +90,8 @@ internal sealed class FakeHost : IToolHost, IAlarmSink
 
     public IObservable<RobotSnapshot> Robot { get; } = new Never<RobotSnapshot>();
 
+    public IScrewingMeasurements? Screwing { get; set; }
+
     public IAlarmSink Alarms => this;
 
     public Task<WriteResult> WritePlcAsync(PlcWriteRequest request, CancellationToken cancellationToken = default) =>

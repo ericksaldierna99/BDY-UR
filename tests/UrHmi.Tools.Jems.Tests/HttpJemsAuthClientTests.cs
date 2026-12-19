@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
+using UrHmi.Domain.Process;
 using UrHmi.Tools.Jems;
 
 namespace UrHmi.Tools.Jems.Tests;
@@ -276,10 +278,14 @@ public sealed class HttpJemsAuthClientTests
         });
 
         using var client = new HttpJemsAuthClient(handler);
+        var screws = new (double TorqueNm, double AngleDeg)[17];
+        screws[0] = (1.82, 720);
         var result = await client.CompleteWipAsync(
             JemsConfiguration.DefaultCompleteWipUrl,
             "7249423",
-            SignInBody);
+            SignInBody,
+            screws,
+            ScrewLimits.CreateDefault());
 
         Assert.Equal(200, result.StatusCode);
         Assert.Equal("""{"completed":true}""", result.Body);
@@ -290,8 +296,20 @@ public sealed class HttpJemsAuthClientTests
         Assert.Equal(
             "https://stp012-stg.jemsms.corp.jabil.org/api-external-api/api/Wips/7249423/complete",
             RequestUrl(seen));
-        Assert.Equal("""{"wipId":7249423}""", body);
+        using (var document = JsonDocument.Parse(body!))
+        {
+            Assert.Equal(7249423, document.RootElement.GetProperty("wipId").GetInt64());
+            Assert.True(document.RootElement.GetProperty("isSingleWipMode").GetBoolean());
+            var measurements = document.RootElement.GetProperty("measurements");
+            Assert.Equal(34, measurements.GetArrayLength());
+            Assert.Equal("Screw_1_Torque", measurements[0].GetProperty("measurementLabel").GetString());
+            Assert.Equal("1.82", measurements[0].GetProperty("measurementData").GetString());
+            Assert.Equal("Screw_1_Angle", measurements[1].GetProperty("measurementLabel").GetString());
+            Assert.Equal("720", measurements[1].GetProperty("measurementData").GetString());
+        }
+
         Assert.DoesNotContain("resourceName", body!, StringComparison.Ordinal);
+        Assert.DoesNotContain("depth", body!, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("application/json", mediaType);
     }
 
@@ -317,7 +335,11 @@ public sealed class HttpJemsAuthClientTests
             SignInBody);
 
         Assert.Equal("https://jems.example.test/api/Wips/WIP-77/complete", RequestUrl(seen!));
-        Assert.Equal("""{"wipId":"WIP-77"}""", body);
+        using (var document = JsonDocument.Parse(body!))
+        {
+            Assert.Equal("WIP-77", document.RootElement.GetProperty("wipId").GetString());
+            Assert.True(document.RootElement.GetProperty("isSingleWipMode").GetBoolean());
+        }
         Assert.Null(seen!.Headers.Authorization);
         Assert.Equal(HttpJemsAuthClient.FormatUserTokenCookie(SignInBody), CookieHeader(seen));
     }

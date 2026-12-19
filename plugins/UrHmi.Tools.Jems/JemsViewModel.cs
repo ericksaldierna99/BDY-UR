@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using UrHmi.Domain;
 using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Tools.Jems;
@@ -29,6 +30,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         WriteIndented = true
     };
 
+    private readonly IToolHost _host;
     private readonly IJemsAuthClient _auth;
     private IJemsPrompt _prompt;
     private readonly string? _configDirectory;
@@ -65,6 +67,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         JemsUserSession? session)
     {
         ArgumentNullException.ThrowIfNull(host);
+        _host = host;
         _ui = SynchronizationContext.Current;
         var loaded = configuration ?? JemsConfigStore.LoadOrCreate(configDirectory);
         _configDirectory = configDirectory;
@@ -273,7 +276,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     }
 
     /// <summary>
-    /// Always executable. POST completeWipUrl with WipId from the Get info textbox. Command only.
+    /// Always executable. POST completeWipUrl with WipId from the Get info textbox,
+    /// Screw 1–17 torque/angle from the Screwing Database for that SN. Command only.
     /// </summary>
     [RelayCommand]
     private async Task CompleteWipAsync()
@@ -294,10 +298,11 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         }
 
         var url = JemsConfiguration.WithWipId(_completeWipUrl, wipId);
+        var screws = ReadScrewsForComplete(CompleteSerial());
         try
         {
             var result = await _auth
-                .CompleteWipAsync(_completeWipUrl, wipId, token)
+                .CompleteWipAsync(_completeWipUrl, wipId, token, screws, _host.ScrewLimits)
                 .ConfigureAwait(false);
             var body = result.Body ?? string.Empty;
             if (!result.Succeeded)
@@ -612,6 +617,27 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
 
     private Task<string> TokenAsync() =>
         _session is null ? Task.FromResult(_userToken) : _session.GetTokenAsync();
+
+    private string CompleteSerial()
+    {
+        if (!string.IsNullOrWhiteSpace(TestSn))
+        {
+            return TestSn.Trim();
+        }
+
+        var serial = _host.Barcode?.Current.SerialNumber;
+        if (serial is { Freshness: not Freshness.Unavailable }
+            && !string.IsNullOrWhiteSpace(serial.Value))
+        {
+            return serial.Value.Trim();
+        }
+
+        return string.Empty;
+    }
+
+    private IReadOnlyList<(double TorqueNm, double AngleDeg)> ReadScrewsForComplete(string serialNumber) =>
+        _host.Screwing?.ReadTorqueAndAngle(serialNumber)
+        ?? [];
 
     private void ReloadFromJson()
     {

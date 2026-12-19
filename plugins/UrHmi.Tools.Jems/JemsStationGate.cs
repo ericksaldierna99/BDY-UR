@@ -1,6 +1,8 @@
+using System.Globalization;
 using UrHmi.Domain;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Process;
+using UrHmi.Domain.Robot;
 using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Tools.Jems;
@@ -12,7 +14,8 @@ namespace UrHmi.Tools.Jems;
 /// Wip, waits for that answer, then Auto Assemble, waits for that answer,
 /// using the WipId from that scan's Get info (cached UserToken cookie).
 /// Ready units always pulse <c>HMI_UnitReady</c>. Scan / Get info / RouteStep
-/// missing or slow shows a timeout popup naming that step.
+/// missing or slow shows a timeout popup naming that step. After Auto Assemble,
+/// a rising GPbo[2] on screw 17 POSTs Complete Wip for that cycle's SN/WipId.
 /// </summary>
 internal sealed class JemsStationGate : IDisposable
 {
@@ -29,6 +32,12 @@ internal sealed class JemsStationGate : IDisposable
     private object? _previous;
     private DateTimeOffset? _armedUtc;
     private string? _queuedSerial;
+    private string? _cycleSerial;
+    private string? _cycleWipId;
+    private int _currentBolt;
+    private bool _robotPrimed;
+    private bool _successWasActive;
+    private bool _failedWasActive;
     private CancellationTokenSource? _scanWait;
     private int _busy;
     private int _disposed;
@@ -46,6 +55,7 @@ internal sealed class JemsStationGate : IDisposable
         _session = session ?? new JemsUserSession(auth, _load);
         _prompt = prompt ?? NullJemsPrompt.Instance;
         _subscriptions.Add(host.Plc.Subscribe(new PlcObserver(this)));
+        _subscriptions.Add(host.Robot.Subscribe(new RobotObserver(this)));
         if (host.Barcode is { } barcode)
         {
             _subscriptions.Add(barcode.Snapshots.Subscribe(new BarcodeObserver(this)));
@@ -80,11 +90,17 @@ internal sealed class JemsStationGate : IDisposable
 
     private void OnPlc(PlcSnapshot snapshot)
     {
+        var bolt = ReadBolt(snapshot);
         var current = ReadTrigger(snapshot);
         DateTimeOffset armed;
         CancellationTokenSource wait;
         lock (_gate)
         {
+            if (bolt is { } number)
+            {
+                _currentBolt = number;
+            }
+
             var previous = _previous;
             _previous = current;
             if (!PlcOnEdge.IsRising(previous, current))
@@ -101,6 +117,50 @@ internal sealed class JemsStationGate : IDisposable
 
         _ = WatchScanAsync(armed, wait);
         TryQueue(_host.Barcode?.Current);
+    }
+
+    private void OnRobot(RobotSnapshot snapshot)
+    {
+        var success = ScrewOverlayGpbo.SuccessActive(snapshot.OutputBitRegisters0To31);
+        var failed = ScrewOverlayGpbo.FailedActive(snapshot.OutputBitRegisters0To31);
+        string? serial = null;
+        string? wipId = null;
+        lock (_gate)
+        {
+            if (!_robotPrimed)
+            {
+                _successWasActive = success;
+                _failedWasActive = failed;
+                _robotPrimed = true;
+                return;
+            }
+
+            var failEdge = failed && !_failedWasActive;
+            var successEdge = success && !_successWasActive;
+            _successWasActive = success;
+            _failedWasActive = failed;
+            if (failEdge)
+            {
+                _cycleSerial = null;
+                _cycleWipId = null;
+                return;
+            }
+
+            if (!successEdge
+                || _currentBolt != ScrewOverlayLayout.Count
+                || string.IsNullOrWhiteSpace(_cycleWipId)
+                || string.IsNullOrWhiteSpace(_cycleSerial))
+            {
+                return;
+            }
+
+            serial = _cycleSerial;
+            wipId = _cycleWipId;
+            _cycleSerial = null;
+            _cycleWipId = null;
+        }
+
+        _ = CompleteWipAsync(serial!, wipId!);
     }
 
     private void OnBarcode(BarcodeSnapshot snapshot) => TryQueue(snapshot);
@@ -209,6 +269,12 @@ internal sealed class JemsStationGate : IDisposable
 
     private async Task EvaluateAsync(string serialNumber)
     {
+        lock (_gate)
+        {
+            _cycleSerial = null;
+            _cycleWipId = null;
+        }
+
         var configuration = _load();
         if (string.IsNullOrWhiteSpace(configuration.RouteStep))
         {
@@ -241,7 +307,7 @@ internal sealed class JemsStationGate : IDisposable
         }
 
         await WriteUnitReadyAsync().ConfigureAwait(false);
-        await StartThenAutoAssembleAsync(getInfoBody).ConfigureAwait(false);
+        await StartThenAutoAssembleAsync(serialNumber, getInfoBody).ConfigureAwait(false);
     }
 
     private async Task<(bool Ready, string Body, string? Timeout)> IsReadyAsync(
@@ -316,7 +382,7 @@ internal sealed class JemsStationGate : IDisposable
         }
     }
 
-    private async Task StartThenAutoAssembleAsync(string getInfoBody)
+    private async Task StartThenAutoAssembleAsync(string serialNumber, string getInfoBody)
     {
         try
         {
@@ -343,8 +409,47 @@ internal sealed class JemsStationGate : IDisposable
             {
             }
 
+            try
+            {
+                await _auth
+                    .AutoAssembleWipAsync(configuration.AutoAssembleWipUrl, wipId, token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+            }
+
+            lock (_gate)
+            {
+                _cycleSerial = serialNumber;
+                _cycleWipId = wipId;
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private async Task CompleteWipAsync(string serialNumber, string wipId)
+    {
+        try
+        {
+            await Task.Yield();
+            var token = await _session.GetTokenAsync().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return;
+            }
+
+            var screws = _host.Screwing?.ReadTorqueAndAngle(serialNumber) ?? [];
+            var configuration = _load();
             await _auth
-                .AutoAssembleWipAsync(configuration.AutoAssembleWipUrl, wipId, token)
+                .CompleteWipAsync(
+                    configuration.CompleteWipUrl,
+                    wipId,
+                    token,
+                    screws,
+                    _host.ScrewLimits)
                 .ConfigureAwait(false);
         }
         catch (Exception)
@@ -380,6 +485,26 @@ internal sealed class JemsStationGate : IDisposable
         _scanWait = null;
     }
 
+    private static int? ReadBolt(PlcSnapshot snapshot)
+    {
+        if (snapshot.Tags.Value is null
+            || !snapshot.Tags.Value.TryGetValue(PlcLogicalKeys.ProcessBolt, out var tag)
+            || tag.Value is null
+            || tag.Freshness == Freshness.Unavailable)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Convert.ToInt32(tag.Value, CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+        {
+            return null;
+        }
+    }
+
     private static object? ReadTrigger(PlcSnapshot snapshot)
     {
         if (snapshot.Tags.Value is null
@@ -403,6 +528,19 @@ internal sealed class JemsStationGate : IDisposable
         }
 
         public void OnNext(PlcSnapshot value) => owner.OnPlc(value);
+    }
+
+    private sealed class RobotObserver(JemsStationGate owner) : IObserver<RobotSnapshot>
+    {
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+
+        public void OnNext(RobotSnapshot value) => owner.OnRobot(value);
     }
 
     private sealed class BarcodeObserver(JemsStationGate owner) : IObserver<BarcodeSnapshot>
