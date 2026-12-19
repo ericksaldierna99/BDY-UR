@@ -349,6 +349,63 @@ public sealed class SpinBridgeResultDecoderTests
         Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
     }
 
+    [Fact]
+    public void ResultDataType_result_content_zero_is_joining_overall_values()
+    {
+        var latest = new Dictionary<string, object?>
+        {
+            ["Name"] = "JoiningResult",
+            ["OverallResultValues"] = Array.Empty<object>(),
+            ["ResultContent"] = new object[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["OverallResultValues"] = new object[]
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["Name"] = "final torque",
+                            ["MeasuredValue"] = 2.0039
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["Name"] = "final insertion depth",
+                            ["MeasuredValue"] = 12.422
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["Name"] = "final angle",
+                            ["MeasuredValue"] = 1410.10
+                        }
+                    }
+                }
+            }
+        };
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+        Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
+    }
+
+    [Fact]
+    public void ResultDataType_structure_with_empty_overall_uses_result_content()
+    {
+        var latest = FakeOpcStructure.ResultDataType(
+            FakeOpcStructure.Joining(
+                FakeOpcStructure.ResultValue("final torque", 2.0039),
+                FakeOpcStructure.ResultValue("final insertion depth", 12.422),
+                FakeOpcStructure.ResultValue("final angle", 1410.10)));
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+    }
+
     private static Dictionary<string, object?> ResultEntry(
         string name,
         double measured,

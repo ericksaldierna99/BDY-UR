@@ -80,6 +80,16 @@ internal sealed class FakeOpcStructure : IStructure, IFormattable, IEncodeable, 
     public static FakeOpcStructure Result(FakeOpcStructure joining) =>
         new(("ResultContent", new FakeOpcStructure[] { joining }));
 
+    /// <summary>
+    /// Machinery ResultDataType as UAExpert shows on LatestResult: a Name,
+    /// empty OverallResultValues, and ResultContent[0] JoiningResult.
+    /// </summary>
+    public static FakeOpcStructure ResultDataType(FakeOpcStructure joining) =>
+        new(
+            ("Name", "JoiningResult"),
+            ("OverallResultValues", Array.Empty<FakeOpcStructure>()),
+            ("ResultContent", new FakeOpcStructure[] { joining }));
+
     private static Variant ToVariant(object? value) =>
         value switch
         {

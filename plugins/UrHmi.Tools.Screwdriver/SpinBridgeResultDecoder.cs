@@ -53,6 +53,12 @@ public static class SpinBridgeResultDecoder
 
     private static SpinBridgeMeasuredPair ExtractMap(IReadOnlyDictionary<string, object?> fields)
     {
+        var fromContent = ExtractFromResultContent(fields);
+        if (fromContent.TorqueNm is not null || fromContent.AngleDeg is not null)
+        {
+            return fromContent;
+        }
+
         if (TryFindOverall(fields, out var overall, 0))
         {
             var fromOverall = ExtractOverall(overall);
@@ -80,6 +86,13 @@ public static class SpinBridgeResultDecoder
 
     private static SpinBridgeMeasuredPair Extract(object? value)
     {
+        value = OpcValues.Unwrap(value);
+        var fromContent = ExtractFromResultContent(value);
+        if (fromContent.TorqueNm is not null || fromContent.AngleDeg is not null)
+        {
+            return fromContent;
+        }
+
         if (TryFindOverall(value, out var overall, 0))
         {
             var fromOverall = ExtractOverall(overall);
@@ -94,6 +107,44 @@ public static class SpinBridgeResultDecoder
         double? depth = null;
         Walk(value, ref torque, ref angle, ref depth, [], 0);
         return new SpinBridgeMeasuredPair(torque, angle, depth);
+    }
+
+    /// <summary>
+    /// Machinery ResultDataType: LatestResult.ResultContent[0] is JoiningResultDataType
+    /// with OverallResultValues. Empty top-level OverallResultValues must not hide this.
+    /// </summary>
+    private static SpinBridgeMeasuredPair ExtractFromResultContent(object? value)
+    {
+        if (value is null || !TryGetNamedMember(value, "ResultContent", out var content) || content is null)
+        {
+            return default;
+        }
+
+        var merged = default(SpinBridgeMeasuredPair);
+        foreach (var item in Enumerate(content))
+        {
+            var joining = OpcValues.Unwrap(item) ?? item;
+            if (joining is null)
+            {
+                continue;
+            }
+
+            if (TryGetNamedMember(joining, "overallResultValues", out var overall) && overall is not null)
+            {
+                merged = Merge(merged, ExtractOverall(overall));
+            }
+            else
+            {
+                merged = Merge(merged, ExtractOverall(joining));
+            }
+
+            if (merged.TorqueNm is not null && merged.AngleDeg is not null && merged.DepthMm is not null)
+            {
+                return merged;
+            }
+        }
+
+        return merged;
     }
 
     private static SpinBridgeMeasuredPair ExtractOverall(object? overall)
@@ -129,7 +180,9 @@ public static class SpinBridgeResultDecoder
             return false;
         }
 
-        if (TryGetNamedMember(value, "overallResultValues", out overall) && overall is not null)
+        if (TryGetNamedMember(value, "overallResultValues", out overall)
+            && overall is not null
+            && HasItems(overall))
         {
             return true;
         }
@@ -372,7 +425,7 @@ public static class SpinBridgeResultDecoder
         {
             Assign(resultName, measured, ref torque, ref angle, ref depth);
             Walk(measured, ref torque, ref angle, ref depth, visited, depthLevel + 1);
-            return;
+            // Do not return: ResultDataType may have Name plus ResultContent[0].
         }
 
         if (TryGetNamedMember(value, "ResultContent", out var body) && body is not null)
@@ -521,6 +574,27 @@ public static class SpinBridgeResultDecoder
     internal static bool IsOverallName(string name) =>
         Normalize(name).Replace(" ", "", StringComparison.Ordinal)
             .Contains("overallresultvalues", StringComparison.Ordinal);
+
+    private static bool HasItems(object? value)
+    {
+        value = OpcValues.Unwrap(value);
+        switch (value)
+        {
+            case null:
+                return false;
+            case string or byte[] or XNode or XmlNode or IDictionary:
+                return true;
+            case IEnumerable enumerable:
+                foreach (var _ in enumerable)
+                {
+                    return true;
+                }
+
+                return false;
+            default:
+                return true;
+        }
+    }
 
     private static bool NamesEqual(string actual, string expected) =>
         string.Equals(
