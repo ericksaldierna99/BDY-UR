@@ -11,9 +11,14 @@ namespace UrHmi.Tools.Jems;
 /// from RouteStep vs InQueueRouteStepName. After the ready hold, POSTs Start
 /// Wip, waits for that answer, then Auto Assemble, waits for that answer,
 /// using the WipId from that scan's Get info (cached UserToken cookie).
+/// Ready units always pulse <c>HMI_UnitReady</c>. Scan / Get info / RouteStep
+/// missing or slow shows a timeout popup naming that step.
 /// </summary>
 internal sealed class JemsStationGate : IDisposable
 {
+    internal static readonly TimeSpan DefaultScanTimeout = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan DefaultGetInfoTimeout = TimeSpan.FromSeconds(5);
+
     private readonly IToolHost _host;
     private readonly IJemsAuthClient _auth;
     private readonly Func<JemsConfiguration> _load;
@@ -23,6 +28,8 @@ internal sealed class JemsStationGate : IDisposable
     private readonly List<IDisposable> _subscriptions = [];
     private object? _previous;
     private DateTimeOffset? _armedUtc;
+    private string? _queuedSerial;
+    private CancellationTokenSource? _scanWait;
     private int _busy;
     private int _disposed;
 
@@ -45,11 +52,22 @@ internal sealed class JemsStationGate : IDisposable
         }
     }
 
+    internal TimeSpan ScanTimeout { get; set; } = DefaultScanTimeout;
+
+    internal TimeSpan GetInfoTimeout { get; set; } = DefaultGetInfoTimeout;
+
+    internal bool IsBusy => Volatile.Read(ref _busy) != 0;
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
+        }
+
+        lock (_gate)
+        {
+            CancelScanWait_NoLock();
         }
 
         foreach (var subscription in _subscriptions)
@@ -60,11 +78,11 @@ internal sealed class JemsStationGate : IDisposable
         _subscriptions.Clear();
     }
 
-    internal bool IsBusy => Volatile.Read(ref _busy) != 0;
-
     private void OnPlc(PlcSnapshot snapshot)
     {
         var current = ReadTrigger(snapshot);
+        DateTimeOffset armed;
+        CancellationTokenSource wait;
         lock (_gate)
         {
             var previous = _previous;
@@ -75,40 +93,79 @@ internal sealed class JemsStationGate : IDisposable
             }
 
             _armedUtc = snapshot.ProducedUtc;
+            armed = _armedUtc.Value;
+            CancelScanWait_NoLock();
+            wait = new CancellationTokenSource();
+            _scanWait = wait;
         }
+
+        _ = WatchScanAsync(armed, wait);
+        TryQueue(_host.Barcode?.Current);
     }
 
-    private void OnBarcode(BarcodeSnapshot snapshot)
-    {
-        DateTimeOffset armed;
-        lock (_gate)
-        {
-            if (_armedUtc is null)
-            {
-                return;
-            }
+    private void OnBarcode(BarcodeSnapshot snapshot) => TryQueue(snapshot);
 
-            armed = _armedUtc.Value;
+    private void TryQueue(BarcodeSnapshot? snapshot)
+    {
+        if (snapshot is null)
+        {
+            return;
         }
 
         var serial = snapshot.SerialNumber;
         if (serial.Freshness == Freshness.Unavailable
             || string.IsNullOrWhiteSpace(serial.Value)
-            || serial.LastValidUtc is null
-            || serial.LastValidUtc < armed)
+            || serial.LastValidUtc is null)
+        {
+            return;
+        }
+
+        var value = serial.Value.Trim();
+        lock (_gate)
+        {
+            if (_armedUtc is null || serial.LastValidUtc < _armedUtc)
+            {
+                return;
+            }
+
+            _armedUtc = null;
+            CancelScanWait_NoLock();
+            _queuedSerial = value;
+        }
+
+        _ = PumpAsync();
+    }
+
+    private async Task WatchScanAsync(DateTimeOffset armed, CancellationTokenSource wait)
+    {
+        try
+        {
+            await Task.Delay(ScanTimeout, wait.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (ObjectDisposedException)
         {
             return;
         }
 
         lock (_gate)
         {
+            if (_armedUtc != armed)
+            {
+                return;
+            }
+
             _armedUtc = null;
+            CancelScanWait_NoLock();
         }
 
-        _ = EvaluateAsync(serial.Value.Trim());
+        _prompt.Show(JemsViewModel.ScanTimeoutPopup);
     }
 
-    private async Task EvaluateAsync(string serialNumber)
+    private async Task PumpAsync()
     {
         if (Interlocked.Exchange(ref _busy, 1) != 0)
         {
@@ -117,19 +174,130 @@ internal sealed class JemsStationGate : IDisposable
 
         try
         {
-            var ready = false;
-            var getInfoBody = string.Empty;
-            try
+            while (true)
             {
-                (ready, getInfoBody) = await IsReadyAsync(serialNumber).ConfigureAwait(false);
+                string? serial;
+                lock (_gate)
+                {
+                    serial = _queuedSerial;
+                    _queuedSerial = null;
+                }
+
+                if (serial is null)
+                {
+                    return;
+                }
+
+                await EvaluateAsync(serial).ConfigureAwait(false);
             }
-            catch (Exception)
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _busy, 0);
+            var more = false;
+            lock (_gate)
             {
+                more = _queuedSerial is not null;
             }
 
-            if (ready)
+            if (more)
             {
-                await _host.WritePlcAsync(
+                _ = PumpAsync();
+            }
+        }
+    }
+
+    private async Task EvaluateAsync(string serialNumber)
+    {
+        var configuration = _load();
+        if (string.IsNullOrWhiteSpace(configuration.RouteStep))
+        {
+            _prompt.Show(JemsViewModel.RouteStepTimeoutPopup);
+            return;
+        }
+
+        string getInfoBody;
+        try
+        {
+            var (ready, body, timeout) = await IsReadyAsync(serialNumber, configuration).ConfigureAwait(false);
+            if (timeout is not null)
+            {
+                _prompt.Show(timeout);
+                return;
+            }
+
+            if (!ready)
+            {
+                await AnnounceNotReadyAndStopAsync().ConfigureAwait(false);
+                return;
+            }
+
+            getInfoBody = body;
+        }
+        catch (Exception)
+        {
+            _prompt.Show(JemsViewModel.GetInfoTimeoutPopup);
+            return;
+        }
+
+        await WriteUnitReadyAsync().ConfigureAwait(false);
+        await StartThenAutoAssembleAsync(getInfoBody).ConfigureAwait(false);
+    }
+
+    private async Task<(bool Ready, string Body, string? Timeout)> IsReadyAsync(
+        string serialNumber,
+        JemsConfiguration configuration)
+    {
+        var token = await _session.GetTokenAsync().ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return (false, string.Empty, JemsViewModel.GetInfoTimeoutPopup);
+        }
+
+        JemsHttpResult result;
+        try
+        {
+            using var timeout = new CancellationTokenSource(GetInfoTimeout);
+            result = await _auth
+                .GetWipInformationAsync(configuration.GetWipUrl, serialNumber, token, timeout.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, string.Empty, JemsViewModel.GetInfoTimeoutPopup);
+        }
+
+        var body = result.Body ?? string.Empty;
+        var popup = JemsViewModel.ClassifyGetInfoPopup(
+            result.Succeeded,
+            serialNumber,
+            body,
+            configuration.RouteStep);
+        if (popup == JemsViewModel.ReadyPopup)
+        {
+            return (true, body, null);
+        }
+
+        if (popup == JemsViewModel.NotReadyPopup)
+        {
+            return (false, body, null);
+        }
+
+        if (!result.Succeeded || string.IsNullOrWhiteSpace(body))
+        {
+            return (false, body, JemsViewModel.GetInfoTimeoutPopup);
+        }
+
+        return (false, body, JemsViewModel.RouteStepTimeoutPopup);
+    }
+
+    private async Task WriteUnitReadyAsync()
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                var result = await _host.WritePlcAsync(
                         new PlcWriteRequest(
                             Guid.NewGuid().ToString("N"),
                             new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -137,37 +305,15 @@ internal sealed class JemsStationGate : IDisposable
                                 [PlcLogicalKeys.ScannerUnitReady] = true
                             }))
                     .ConfigureAwait(false);
-                await StartThenAutoAssembleAsync(getInfoBody).ConfigureAwait(false);
-                return;
+                if (result.Outcome is WriteOutcome.Accepted or WriteOutcome.Unconfirmed)
+                {
+                    return;
+                }
             }
-
-            await AnnounceNotReadyAndStopAsync().ConfigureAwait(false);
+            catch (Exception)
+            {
+            }
         }
-        finally
-        {
-            Interlocked.Exchange(ref _busy, 0);
-        }
-    }
-
-    private async Task<(bool Ready, string Body)> IsReadyAsync(string serialNumber)
-    {
-        var configuration = _load();
-        var token = await _session.GetTokenAsync().ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            return (false, string.Empty);
-        }
-
-        var result = await _auth
-            .GetWipInformationAsync(configuration.GetWipUrl, serialNumber, token)
-            .ConfigureAwait(false);
-        var body = result.Body ?? string.Empty;
-        var popup = JemsViewModel.ClassifyGetInfoPopup(
-            result.Succeeded,
-            serialNumber,
-            body,
-            configuration.RouteStep);
-        return (popup == JemsViewModel.ReadyPopup, body);
     }
 
     private async Task StartThenAutoAssembleAsync(string getInfoBody)
@@ -225,6 +371,13 @@ internal sealed class JemsStationGate : IDisposable
 
         _prompt.ShowUnitNotReady();
         await _host.StopStationAsync().ConfigureAwait(false);
+    }
+
+    private void CancelScanWait_NoLock()
+    {
+        _scanWait?.Cancel();
+        _scanWait?.Dispose();
+        _scanWait = null;
     }
 
     private static object? ReadTrigger(PlcSnapshot snapshot)

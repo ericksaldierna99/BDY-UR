@@ -20,6 +20,9 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     public const string NotReadyPopup = "Unit not ready for this station";
     public const string StationNotReadyPopup = "Unit Not Ready for this station";
     public const string FailedPopup = "Failed at getting Information";
+    public const string ScanTimeoutPopup = "Scan timed out.";
+    public const string GetInfoTimeoutPopup = "Get info timed out.";
+    public const string RouteStepTimeoutPopup = "RouteStep timed out.";
 
     private static readonly JsonSerializerOptions PrettyJson = new()
     {

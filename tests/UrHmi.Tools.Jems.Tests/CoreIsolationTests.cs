@@ -203,6 +203,9 @@ public sealed class CoreIsolationTests
         Assert.Contains("HMI_UnitNotReady", gate, StringComparison.Ordinal);
         Assert.Contains("GetWipInformationAsync", gate, StringComparison.Ordinal);
         Assert.Contains("ClassifyGetInfoPopup", gate, StringComparison.Ordinal);
+        Assert.Contains("ScanTimeoutPopup", gate, StringComparison.Ordinal);
+        Assert.Contains("GetInfoTimeoutPopup", gate, StringComparison.Ordinal);
+        Assert.Contains("RouteStepTimeoutPopup", gate, StringComparison.Ordinal);
         Assert.Contains("StartWipAsync", gate, StringComparison.Ordinal);
         Assert.Contains("AutoAssembleWipAsync", gate, StringComparison.Ordinal);
         var readyWrite = gate.IndexOf("[PlcLogicalKeys.ScannerUnitReady] = true", StringComparison.Ordinal);

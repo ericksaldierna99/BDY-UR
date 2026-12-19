@@ -115,7 +115,7 @@ public sealed class JemsStationGateTests
     }
 
     [Fact]
-    public async Task Failed_get_info_pulses_not_ready()
+    public async Task Failed_get_info_shows_get_info_timeout_without_stop()
     {
         var auth = new RecordingAuthClient(
             new JemsHttpResult(200, "token"),
@@ -127,11 +127,156 @@ public sealed class JemsStationGateTests
         host.PublishTrigger(false);
         host.PublishTrigger(true);
         host.PublishSerial("SN-FAIL");
-        await host.WaitForStopAsync();
+        await prompt.WaitAsync();
+        await IdleAsync(sut);
 
-        Assert.Equal(PlcLogicalKeys.ScannerUnitNotReady, Assert.Single(host.Writes).Tags.Keys.Single());
-        Assert.Equal(JemsViewModel.StationNotReadyPopup, Assert.Single(prompt.Messages));
-        Assert.Equal(1, host.StopCalls);
+        Assert.Equal("Get info timed out.", Assert.Single(prompt.Messages));
+        Assert.Empty(host.Writes);
+        Assert.Equal(0, host.StopCalls);
+    }
+
+    [Fact]
+    public async Task Slow_get_info_shows_get_info_timeout()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10"}"""))
+        {
+            GetWipDelay = TimeSpan.FromSeconds(2)
+        };
+        var host = new GateHost();
+        var prompt = new RecordingPrompt();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig, prompt: prompt)
+        {
+            GetInfoTimeout = TimeSpan.FromMilliseconds(80)
+        };
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-SLOW");
+        await prompt.WaitAsync();
+        await IdleAsync(sut);
+
+        Assert.Equal(JemsViewModel.GetInfoTimeoutPopup, Assert.Single(prompt.Messages));
+        Assert.Empty(host.Writes);
+        Assert.Equal(0, host.StopCalls);
+    }
+
+    [Fact]
+    public async Task Missing_route_step_shows_routestep_timeout()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"wip":true}"""));
+        var host = new GateHost();
+        var prompt = new RecordingPrompt();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig, prompt: prompt);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-NOROUTE");
+        await prompt.WaitAsync();
+        await IdleAsync(sut);
+
+        Assert.Equal("RouteStep timed out.", Assert.Single(prompt.Messages));
+        Assert.Empty(host.Writes);
+        Assert.Equal(0, host.StopCalls);
+    }
+
+    [Fact]
+    public async Task Empty_local_route_step_shows_routestep_timeout()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10"}"""));
+        var host = new GateHost();
+        var prompt = new RecordingPrompt();
+        using var sut = new JemsStationGate(
+            host,
+            auth,
+            () => DefaultConfig() with { RouteStep = " " },
+            prompt: prompt);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-EMPTYROUTE");
+        await prompt.WaitAsync();
+        await IdleAsync(sut);
+
+        Assert.Equal(JemsViewModel.RouteStepTimeoutPopup, Assert.Single(prompt.Messages));
+        Assert.Equal(0, auth.GetWipCalls);
+        Assert.Empty(host.Writes);
+    }
+
+    [Fact]
+    public async Task Missing_scan_shows_scan_timeout()
+    {
+        var auth = new RecordingAuthClient(new JemsHttpResult(200, "token"));
+        var host = new GateHost();
+        var prompt = new RecordingPrompt();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig, prompt: prompt)
+        {
+            ScanTimeout = TimeSpan.FromMilliseconds(80)
+        };
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        await prompt.WaitAsync();
+
+        Assert.Equal("Scan timed out.", Assert.Single(prompt.Messages));
+        Assert.Equal(0, auth.GetWipCalls);
+        Assert.Empty(host.Writes);
+    }
+
+    [Fact]
+    public async Task Stale_serial_then_scan_timeout()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10"}"""));
+        var host = new GateHost();
+        var prompt = new RecordingPrompt();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig, prompt: prompt)
+        {
+            ScanTimeout = TimeSpan.FromMilliseconds(80)
+        };
+
+        var old = DateTimeOffset.UtcNow.AddSeconds(-5);
+        host.PublishSerial("OLD-SN", old);
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        await prompt.WaitAsync();
+        await IdleAsync(sut);
+
+        Assert.Equal(JemsViewModel.ScanTimeoutPopup, Assert.Single(prompt.Messages));
+        Assert.Equal(0, auth.GetWipCalls);
+        Assert.Empty(host.Writes);
+    }
+
+    [Fact]
+    public async Task Second_ready_serial_during_busy_still_writes_unit_ready()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10","WipId":1}"""));
+        var host = new GateHost { WriteDelay = TimeSpan.FromMilliseconds(120) };
+        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-1");
+        await BusyAsync(sut);
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-2");
+        await host.WaitForWriteCountAsync(2);
+        await IdleAsync(sut);
+
+        Assert.Equal(2, host.Writes.Count);
+        Assert.All(host.Writes, write =>
+            Assert.Equal(PlcLogicalKeys.ScannerUnitReady, write.Tags.Keys.Single()));
+        Assert.Equal(2, auth.GetWipCalls);
+        Assert.Equal("SN-2", auth.LastSerialNumber);
     }
 
     [Fact]
@@ -186,6 +331,20 @@ public sealed class JemsStationGateTests
         }
     }
 
+    private static async Task BusyAsync(JemsStationGate sut)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (!sut.IsBusy)
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Station gate never became busy.");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
     private sealed class GateHost : IToolHost, IAlarmSink
     {
         private readonly SnapshotFeed<PlcSnapshot> _plc = new(PlcSnapshot.Empty(DateTimeOffset.UtcNow));
@@ -216,19 +375,26 @@ public sealed class JemsStationGateTests
 
         public int StopCalls { get; private set; }
 
+        public TimeSpan WriteDelay { get; set; }
+
         public GateHost() => Barcode = new FeedBarcode(_barcode);
 
-        public Task<WriteResult> WritePlcAsync(
+        public async Task<WriteResult> WritePlcAsync(
             PlcWriteRequest request,
             CancellationToken cancellationToken = default)
         {
+            if (WriteDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(WriteDelay, cancellationToken).ConfigureAwait(false);
+            }
+
             lock (_writes)
             {
                 _writes.Add(request);
             }
 
             _wrote.TrySetResult(true);
-            return Task.FromResult(new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null));
+            return new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null);
         }
 
         public Task StopStationAsync(CancellationToken cancellationToken = default)
@@ -240,6 +406,20 @@ public sealed class JemsStationGateTests
 
         public Task WaitForWriteAsync() =>
             _wrote.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        public async Task WaitForWriteCountAsync(int count)
+        {
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+            while (Writes.Count < count)
+            {
+                if (DateTime.UtcNow > deadline)
+                {
+                    throw new TimeoutException($"Expected {count} PLC writes, got {Writes.Count}.");
+                }
+
+                await Task.Delay(10);
+            }
+        }
 
         public Task WaitForStopAsync() =>
             _stopped.Task.WaitAsync(TimeSpan.FromSeconds(2));
