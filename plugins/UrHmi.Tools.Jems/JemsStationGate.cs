@@ -8,7 +8,8 @@ namespace UrHmi.Tools.Jems;
 /// <summary>
 /// After DataMan publishes a serial from <c>HMI_TriggerScanner</c>, GET JEMS info
 /// and pulse <c>HMI_UnitReady</c> or <c>HMI_UnitNotReady</c> from RouteStep vs
-/// InQueueRouteStepName.
+/// InQueueRouteStepName. Ready also POSTs Start Wip then Auto Assemble with the
+/// WipId from that Get info (cached UserToken cookie, same as Get info).
 /// </summary>
 internal sealed class JemsStationGate : IDisposable
 {
@@ -114,9 +115,10 @@ internal sealed class JemsStationGate : IDisposable
         try
         {
             var ready = false;
+            var getInfoBody = string.Empty;
             try
             {
-                ready = await IsReadyAsync(serialNumber).ConfigureAwait(false);
+                (ready, getInfoBody) = await IsReadyAsync(serialNumber).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -124,6 +126,7 @@ internal sealed class JemsStationGate : IDisposable
 
             if (ready)
             {
+                await StartThenAutoAssembleAsync(getInfoBody).ConfigureAwait(false);
                 await _host.WritePlcAsync(
                         new PlcWriteRequest(
                             Guid.NewGuid().ToString("N"),
@@ -143,24 +146,59 @@ internal sealed class JemsStationGate : IDisposable
         }
     }
 
-    private async Task<bool> IsReadyAsync(string serialNumber)
+    private async Task<(bool Ready, string Body)> IsReadyAsync(string serialNumber)
     {
         var configuration = _load();
         var token = await _session.GetTokenAsync().ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            return false;
+            return (false, string.Empty);
         }
 
         var result = await _auth
             .GetWipInformationAsync(configuration.GetWipUrl, serialNumber, token)
             .ConfigureAwait(false);
+        var body = result.Body ?? string.Empty;
         var popup = JemsViewModel.ClassifyGetInfoPopup(
             result.Succeeded,
             serialNumber,
-            result.Body,
+            body,
             configuration.RouteStep);
-        return popup == JemsViewModel.ReadyPopup;
+        return (popup == JemsViewModel.ReadyPopup, body);
+    }
+
+    private async Task StartThenAutoAssembleAsync(string getInfoBody)
+    {
+        try
+        {
+            if (!JemsViewModel.TryFindWipId(getInfoBody, out var wipId)
+                || string.IsNullOrWhiteSpace(wipId))
+            {
+                return;
+            }
+
+            var token = await _session.GetTokenAsync().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return;
+            }
+
+            var configuration = _load();
+            var start = await _auth
+                .StartWipAsync(configuration.StartWipUrl, wipId, token)
+                .ConfigureAwait(false);
+            if (!start.Succeeded)
+            {
+                return;
+            }
+
+            await _auth
+                .AutoAssembleWipAsync(configuration.AutoAssembleWipUrl, wipId, token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private async Task AnnounceNotReadyAndStopAsync()

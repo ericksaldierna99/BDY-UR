@@ -96,6 +96,27 @@ public sealed class ToolHostTests
         Assert.Equal(1, jog.StopProgramCalls);
     }
 
+    [Fact]
+    public async Task Stop_station_blocks_start_until_reset()
+    {
+        var interlock = new StationStartInterlock();
+        var host = new ToolHost(
+            new StubPlcTelemetry(),
+            new StubRobotTelemetry(),
+            new StubAlarms(),
+            new RecordingPlcChannel { Result = new WriteResult(WriteOutcome.Accepted, "stop", "ok") },
+            new AllowAuthorization(),
+            new RecordingJog(),
+            interlock);
+
+        Assert.False(interlock.IsStartBlocked);
+        await host.StopStationAsync();
+        Assert.True(interlock.IsStartBlocked);
+
+        interlock.ReleaseAfterReset();
+        Assert.False(interlock.IsStartBlocked);
+    }
+
     private sealed class AllowAuthorization : IAuthorizationService
     {
         public bool HasProcessChangePermission() => true;

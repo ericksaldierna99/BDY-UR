@@ -108,6 +108,7 @@ internal static class ServiceRegistration
         services.AddSingleton<IPlcTelemetry>(sp => sp.GetRequiredService<PlcTelemetryService>());
         services.AddHostedService(sp => sp.GetRequiredService<PlcTelemetryService>());
 
+        services.AddSingleton<IStationStartInterlock, StationStartInterlock>();
         services.AddSingleton<IToolHost, ToolHost>();
         services.AddSingleton<IToolCatalog>(sp => CreateToolCatalog(sp));
         services.AddSingleton<ITighteningTelemetry>(sp => sp.GetRequiredService<IToolCatalog>().Tightening);

@@ -203,6 +203,13 @@ public sealed class CoreIsolationTests
         Assert.Contains("HMI_UnitNotReady", gate, StringComparison.Ordinal);
         Assert.Contains("GetWipInformationAsync", gate, StringComparison.Ordinal);
         Assert.Contains("ClassifyGetInfoPopup", gate, StringComparison.Ordinal);
+        Assert.Contains("StartWipAsync", gate, StringComparison.Ordinal);
+        Assert.Contains("AutoAssembleWipAsync", gate, StringComparison.Ordinal);
+        Assert.Contains("TryFindWipId", gate, StringComparison.Ordinal);
+        Assert.Contains("GetTokenAsync", gate, StringComparison.Ordinal);
+        Assert.DoesNotContain("SignInAsync", gate, StringComparison.Ordinal);
+        Assert.DoesNotContain("Convert.ToBase64String", gate, StringComparison.Ordinal);
+        Assert.DoesNotContain("AuthenticationHeaderValue", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("HMI_BOLT_TRACKER", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", gate, StringComparison.Ordinal);
         Assert.Contains("ShowUnitNotReady", gate, StringComparison.Ordinal);

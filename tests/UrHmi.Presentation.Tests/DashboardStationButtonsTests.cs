@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using UrHmi.Application.Jog;
 using UrHmi.Application.Telemetry;
+using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Alarms;
 using UrHmi.Domain.Indicators;
@@ -124,6 +125,53 @@ public sealed class DashboardStationButtonsTests
     }
 
     [Fact]
+    public async Task Stop_keeps_start_disabled_until_reset_completes()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
+        var jog = new RecordingJog();
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
+
+        await sut.StopStationCommand.ExecuteAsync(null);
+        plc.Publish(Snapshot(running: false));
+
+        Assert.False(sut.IsStationRunning);
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+        Assert.True(sut.ResetStationCommand.CanExecute(null));
+
+        await sut.ResetStationCommand.ExecuteAsync(null);
+        Assert.True(sut.StartStationCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Failed_reset_does_not_reenable_start_after_stop()
+    {
+        var plc = new RecordingPlcTelemetry(Snapshot(running: true));
+        var jog = new RecordingJog { ArriveHome = false };
+        using var sut = CreateViewModel(plc, jog: jog, robot: LinkedRobot("NORMAL"));
+
+        await sut.StopStationCommand.ExecuteAsync(null);
+        plc.Publish(Snapshot(running: false));
+        await sut.ResetStationCommand.ExecuteAsync(null);
+
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Unit_not_ready_stop_blocks_dashboard_start_until_reset()
+    {
+        var interlock = new StationStartInterlock();
+        using var sut = CreateViewModel(
+            new RecordingPlcTelemetry(Snapshot(running: false)),
+            startInterlock: interlock);
+
+        Assert.True(sut.StartStationCommand.CanExecute(null));
+        interlock.BlockAfterStop();
+        Assert.False(sut.StartStationCommand.CanExecute(null));
+        interlock.ReleaseAfterReset();
+        Assert.True(sut.StartStationCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task Start_does_not_stop_or_initialize_the_robot()
     {
         var plc = new RecordingPlcTelemetry(Snapshot(running: false));
@@ -183,7 +231,8 @@ public sealed class DashboardStationButtonsTests
         RecordingPlcTelemetry plc,
         QuietPrompt? prompt = null,
         RecordingJog? jog = null,
-        RobotSnapshot? robot = null)
+        RobotSnapshot? robot = null,
+        IStationStartInterlock? startInterlock = null)
     {
         var vm = new DashboardViewModel(
             new StubRobotTelemetry(robot ?? DisconnectedRobot()),
@@ -191,7 +240,8 @@ public sealed class DashboardStationButtonsTests
             new StubAlarms(),
             jog ?? new RecordingJog(),
             prompt ?? new QuietPrompt(),
-            new ImmediateDispatcher())
+            new ImmediateDispatcher(),
+            startInterlock: startInterlock)
         {
             ResetHoldAfterPlc = TimeSpan.Zero
         };
@@ -251,7 +301,16 @@ public sealed class DashboardStationButtonsTests
 
         public RecordingPlcTelemetry(PlcSnapshot current) => Current = current;
 
-        public PlcSnapshot Current { get; }
+        public PlcSnapshot Current { get; private set; }
+
+        public void Publish(PlcSnapshot snapshot)
+        {
+            Current = snapshot;
+            foreach (var observer in _observers.ToArray())
+            {
+                observer.OnNext(snapshot);
+            }
+        }
 
         public List<PlcWriteRequest> Writes { get; } = [];
 

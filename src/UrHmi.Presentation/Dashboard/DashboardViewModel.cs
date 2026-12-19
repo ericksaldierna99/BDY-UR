@@ -35,6 +35,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private readonly IUserPrompt _prompt;
     private readonly ITighteningTelemetry _tightening;
     private readonly IBarcodeTelemetry _barcode;
+    private readonly IStationStartInterlock _startInterlock;
     private readonly ScrewLimits _limits;
     private readonly ScrewOverlayBoard _overlay = new();
     private readonly IDisposable _robotSubscription;
@@ -53,7 +54,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         HmiConfiguration? configuration = null,
         ITighteningTelemetry? tightening = null,
-        IBarcodeTelemetry? barcode = null)
+        IBarcodeTelemetry? barcode = null,
+        IStationStartInterlock? startInterlock = null)
     {
         _robot = robot;
         _plc = plc;
@@ -64,6 +66,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _limits = (configuration ?? HmiConfiguration.CreateDefault()).Process.ScrewLimits;
         _tightening = tightening ?? NullTighteningTelemetry.Instance;
         _barcode = barcode ?? NullBarcodeTelemetry.Instance;
+        _startInterlock = startInterlock ?? new StationStartInterlock();
+        _startInterlock.Changed += OnStartInterlockChanged;
 
         RobotConnection = IndicatorViewModel.Unavailable("Robot Connection");
         RobotMode = IndicatorViewModel.Unavailable("Robot Mode");
@@ -265,6 +269,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         CancelDeleteHold();
         _jog.StopFreedrive();
+        _startInterlock.Changed -= OnStartInterlockChanged;
         _robotSubscription.Dispose();
         _plcSubscription.Dispose();
         _tighteningSubscription.Dispose();
@@ -531,6 +536,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             {
                 await Task.Delay(ResetHoldAfterPlc).ConfigureAwait(false);
             }
+
+            _startInterlock.ReleaseAfterReset();
         }
         finally
         {
@@ -538,7 +545,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool CanStartStation() => !IsStationRunning && !IsStationCommandBusy;
+    private bool CanStartStation() =>
+        !IsStationRunning && !IsStationCommandBusy && !_startInterlock.IsStartBlocked;
 
     private bool CanStopStation() => IsStationRunning && !IsStationCommandBusy;
 
@@ -556,6 +564,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             if (stopRobot)
             {
                 await StopUrProgramAsync().ConfigureAwait(false);
+                _startInterlock.BlockAfterStop();
             }
         }
         finally
@@ -815,6 +824,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         return tag.Value is bool flag ? flag : Convert.ToBoolean(tag.Value);
     }
+
+    private void OnStartInterlockChanged(object? sender, EventArgs e) =>
+        OnUi(() => StartStationCommand.NotifyCanExecuteChanged());
 
     private void OnUi(Action action)
     {

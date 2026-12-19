@@ -14,6 +14,7 @@ public sealed class ToolHost : IToolHost
     private readonly IAuthorizationService _authorization;
     private readonly IRobotTelemetry _robot;
     private readonly IRobotJogService? _jog;
+    private readonly IStationStartInterlock? _startInterlock;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
 
     public ToolHost(
@@ -22,7 +23,8 @@ public sealed class ToolHost : IToolHost
         IAlarmSink alarms,
         IPlcChannel channel,
         IAuthorizationService authorization,
-        IRobotJogService? jog = null)
+        IRobotJogService? jog = null,
+        IStationStartInterlock? startInterlock = null)
     {
         ArgumentNullException.ThrowIfNull(plc);
         ArgumentNullException.ThrowIfNull(robot);
@@ -37,6 +39,7 @@ public sealed class ToolHost : IToolHost
         _authorization = authorization;
         _robot = robot;
         _jog = jog;
+        _startInterlock = startInterlock;
     }
 
     public IObservable<PlcSnapshot> Plc { get; }
@@ -94,11 +97,11 @@ public sealed class ToolHost : IToolHost
                 cancellationToken)
             .ConfigureAwait(false);
 
-        if (_jog is null)
+        if (_jog is not null)
         {
-            return;
+            await _jog.StopProgramAsync(_robot.Current, cancellationToken).ConfigureAwait(false);
         }
 
-        await _jog.StopProgramAsync(_robot.Current, cancellationToken).ConfigureAwait(false);
+        _startInterlock?.BlockAfterStop();
     }
 }

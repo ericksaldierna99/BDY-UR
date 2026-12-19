@@ -16,7 +16,9 @@ public sealed class JemsStationGateTests
     {
         var auth = new RecordingAuthClient(
             new JemsHttpResult(200, "token"),
-            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10"}"""));
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10","WipId":7249423}"""),
+            startWip: new JemsHttpResult(200, """{"started":true}"""),
+            autoAssembleWip: new JemsHttpResult(200, """{"assembled":true}"""));
         var host = new GateHost();
         using var sut = new JemsStationGate(host, auth, DefaultConfig);
 
@@ -28,9 +30,60 @@ public sealed class JemsStationGateTests
         Assert.Equal(1, auth.GetWipCalls);
         Assert.Equal("SN-READY", auth.LastSerialNumber);
         Assert.Equal("token", auth.LastUserToken);
+        Assert.Null(auth.LastGetWipUser);
+        Assert.Null(auth.LastGetWipPassword);
+        Assert.Equal(1, auth.StartWipCalls);
+        Assert.Equal(JemsConfiguration.DefaultStartWipUrl, auth.LastStartWipUrl);
+        Assert.Equal("7249423", auth.LastStartWipId);
+        Assert.Equal("token", auth.LastStartWipUserToken);
+        Assert.Equal(1, auth.AutoAssembleWipCalls);
+        Assert.Equal(JemsConfiguration.DefaultAutoAssembleWipUrl, auth.LastAutoAssembleWipUrl);
+        Assert.Equal("7249423", auth.LastAutoAssembleWipId);
+        Assert.Equal("token", auth.LastAutoAssembleWipUserToken);
+        Assert.Equal(0, auth.CompleteWipCalls);
         Assert.Equal(PlcLogicalKeys.ScannerUnitReady, Assert.Single(host.Writes).Tags.Keys.Single());
         Assert.Equal(true, host.Writes[0].Tags[PlcLogicalKeys.ScannerUnitReady]);
         Assert.Equal(0, host.StopCalls);
+    }
+
+    [Fact]
+    public async Task Ready_without_wipid_still_pulses_ready_and_skips_start()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10"}"""));
+        var host = new GateHost();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-READY");
+        await host.WaitForWriteAsync();
+
+        Assert.Equal(PlcLogicalKeys.ScannerUnitReady, Assert.Single(host.Writes).Tags.Keys.Single());
+        Assert.Equal(0, auth.StartWipCalls);
+        Assert.Equal(0, auth.AutoAssembleWipCalls);
+    }
+
+    [Fact]
+    public async Task Ready_start_failure_skips_auto_assemble_and_still_pulses_ready()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10","WipId":"WIP-77"}"""),
+            startWip: new JemsHttpResult(500, "down"));
+        var host = new GateHost();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-READY");
+        await host.WaitForWriteAsync();
+
+        Assert.Equal(1, auth.StartWipCalls);
+        Assert.Equal("WIP-77", auth.LastStartWipId);
+        Assert.Equal(0, auth.AutoAssembleWipCalls);
+        Assert.Equal(PlcLogicalKeys.ScannerUnitReady, Assert.Single(host.Writes).Tags.Keys.Single());
     }
 
     [Fact]
@@ -52,6 +105,8 @@ public sealed class JemsStationGateTests
         Assert.Equal(JemsViewModel.StationNotReadyPopup, Assert.Single(prompt.Messages));
         Assert.Equal("Unit Not Ready for this station", prompt.Messages[0]);
         Assert.Equal(1, host.StopCalls);
+        Assert.Equal(0, auth.StartWipCalls);
+        Assert.Equal(0, auth.AutoAssembleWipCalls);
     }
 
     [Fact]
