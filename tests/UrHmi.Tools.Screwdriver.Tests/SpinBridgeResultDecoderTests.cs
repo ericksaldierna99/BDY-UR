@@ -320,11 +320,33 @@ public sealed class SpinBridgeResultDecoderTests
     {
         Assert.True(SpinBridgeResultDecoder.IsTorqueName("Final Torque (Nm)"));
         Assert.True(SpinBridgeResultDecoder.IsTorqueName("torque"));
+        Assert.True(SpinBridgeResultDecoder.IsTorqueName("final torque"));
+        Assert.True(SpinBridgeResultDecoder.IsTorqueName("FINAL TORQUE"));
         Assert.True(SpinBridgeResultDecoder.IsAngleName("Final Angle (°)"));
         Assert.True(SpinBridgeResultDecoder.IsAngleName("Final Angle (deg)"));
+        Assert.True(SpinBridgeResultDecoder.IsAngleName("final angle"));
         Assert.True(SpinBridgeResultDecoder.IsAngleName("angle"));
+        Assert.True(SpinBridgeResultDecoder.IsDepthName("final insertion depth"));
+        Assert.True(SpinBridgeResultDecoder.IsDepthName("FINAL INSERTION DEPTH"));
         Assert.True(SpinBridgeResultDecoder.IsOverallName("overallResultValues"));
         Assert.False(SpinBridgeResultDecoder.IsTorqueName("Peak Current (A)"));
+    }
+
+    [Fact]
+    public void ResultContent_joining_result_accepts_lowercase_final_names()
+    {
+        var latest = FakeOpcStructure.Result(
+            FakeOpcStructure.Joining(
+                FakeOpcStructure.ResultValue("final torque", 2.0039),
+                FakeOpcStructure.ResultValue("final angle", 30),
+                FakeOpcStructure.ResultValue("final insertion depth", 4.2)));
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(30, pair.AngleDeg);
+        Assert.Equal(4.2, pair.DepthMm);
+        Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
     }
 
     private static Dictionary<string, object?> ResultEntry(
