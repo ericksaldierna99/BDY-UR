@@ -36,7 +36,7 @@
         { "key": "button.start", "cipTag": "Hmi_CmdStart", "type": "BOOL", "elements": 1, "pulseMs": 200 },
         { "key": "button.stop", "cipTag": "Hmi_CmdStop", "type": "BOOL", "elements": 1, "pulseMs": 200 },
         { "key": "button.reset", "cipTag": "Hmi_CmdReset", "type": "BOOL", "elements": 1, "pulseMs": 200 },
-        { "key": "scanner.unitReady", "cipTag": "HMI_UnitReady", "type": "BOOL", "elements": 1, "pulseMs": 200 },
+        { "key": "scanner.unitReady", "cipTag": "HMI_UnitReady", "type": "BOOL", "elements": 1, "pulseMs": 3000 },
         { "key": "scanner.unitNotReady", "cipTag": "HMI_UnitNotReady", "type": "BOOL", "elements": 1, "pulseMs": 200 }
       ]
     }

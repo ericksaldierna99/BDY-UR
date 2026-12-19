@@ -43,7 +43,7 @@ public sealed class JsonFileConfigStoreTests
                 tag => tag.Key == "scanner.trigger" && tag.CipTag == "HMI_TriggerScanner" && tag.DataType == "BOOL");
             Assert.Contains(
                 loaded.Plc.TagMap.Writes,
-                tag => tag.Key == "scanner.unitReady" && tag.CipTag == "HMI_UnitReady" && tag.DataType == "BOOL" && tag.PulseMs == 200);
+                tag => tag.Key == "scanner.unitReady" && tag.CipTag == "HMI_UnitReady" && tag.DataType == "BOOL" && tag.PulseMs == 3000);
             Assert.Contains(
                 loaded.Plc.TagMap.Writes,
                 tag => tag.Key == "scanner.unitNotReady" && tag.CipTag == "HMI_UnitNotReady" && tag.DataType == "BOOL" && tag.PulseMs == 200);

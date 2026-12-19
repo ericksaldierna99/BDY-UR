@@ -26,6 +26,7 @@ public sealed class JemsStationGateTests
         host.PublishTrigger(true);
         host.PublishSerial("SN-READY");
         await host.WaitForWriteAsync();
+        await IdleAsync(sut);
 
         Assert.Equal(1, auth.GetWipCalls);
         Assert.Equal("SN-READY", auth.LastSerialNumber);
@@ -59,6 +60,7 @@ public sealed class JemsStationGateTests
         host.PublishTrigger(true);
         host.PublishSerial("SN-READY");
         await host.WaitForWriteAsync();
+        await IdleAsync(sut);
 
         Assert.Equal(PlcLogicalKeys.ScannerUnitReady, Assert.Single(host.Writes).Tags.Keys.Single());
         Assert.Equal(0, auth.StartWipCalls);
@@ -66,12 +68,13 @@ public sealed class JemsStationGateTests
     }
 
     [Fact]
-    public async Task Ready_start_failure_skips_auto_assemble_and_still_pulses_ready()
+    public async Task Ready_start_failure_still_auto_assembles_after_waiting()
     {
         var auth = new RecordingAuthClient(
             new JemsHttpResult(200, "token"),
             getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10","WipId":"WIP-77"}"""),
-            startWip: new JemsHttpResult(500, "down"));
+            startWip: new JemsHttpResult(500, "down"),
+            autoAssembleWip: new JemsHttpResult(200, """{"assembled":true}"""));
         var host = new GateHost();
         using var sut = new JemsStationGate(host, auth, DefaultConfig);
 
@@ -79,10 +82,12 @@ public sealed class JemsStationGateTests
         host.PublishTrigger(true);
         host.PublishSerial("SN-READY");
         await host.WaitForWriteAsync();
+        await IdleAsync(sut);
 
         Assert.Equal(1, auth.StartWipCalls);
         Assert.Equal("WIP-77", auth.LastStartWipId);
-        Assert.Equal(0, auth.AutoAssembleWipCalls);
+        Assert.Equal(1, auth.AutoAssembleWipCalls);
+        Assert.Equal("WIP-77", auth.LastAutoAssembleWipId);
         Assert.Equal(PlcLogicalKeys.ScannerUnitReady, Assert.Single(host.Writes).Tags.Keys.Single());
     }
 
@@ -166,6 +171,20 @@ public sealed class JemsStationGateTests
 
     private static JemsConfiguration DefaultConfig() =>
         JemsConfiguration.CreateDefault() with { User = "cell", Password = "pw" };
+
+    private static async Task IdleAsync(JemsStationGate sut)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (sut.IsBusy)
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Station gate stayed busy.");
+            }
+
+            await Task.Delay(10);
+        }
+    }
 
     private sealed class GateHost : IToolHost, IAlarmSink
     {

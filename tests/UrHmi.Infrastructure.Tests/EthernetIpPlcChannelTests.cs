@@ -204,16 +204,25 @@ public sealed class EthernetIpPlcChannelTests
         Assert.Contains("write map", result.Message, StringComparison.Ordinal);
     }
 
-    private static HmiConfiguration WithLoopbackMap() =>
-        HmiConfiguration.CreateDefault() with
+    private static HmiConfiguration WithLoopbackMap()
+    {
+        var defaults = HmiConfiguration.CreateDefault();
+        var writes = defaults.Plc.TagMap.Writes
+            .Select(binding => binding.Key == PlcLogicalKeys.ScannerUnitReady
+                ? binding with { PulseMs = 20 }
+                : binding)
+            .ToArray();
+        return defaults with
         {
-            Plc = HmiConfiguration.CreateDefault().Plc with
+            Plc = defaults.Plc with
             {
                 Ip = "127.0.0.1",
                 Transport = "ethernetip",
-                Slot = 0
+                Slot = 0,
+                TagMap = new PlcTagMap(defaults.Plc.TagMap.Reads, writes)
             }
         };
+    }
 
     private static async Task ServeAsync(TcpListener listener, CompactLogixTestPlc plc)
     {

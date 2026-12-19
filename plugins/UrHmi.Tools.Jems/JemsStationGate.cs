@@ -7,9 +7,10 @@ namespace UrHmi.Tools.Jems;
 
 /// <summary>
 /// After DataMan publishes a serial from <c>HMI_TriggerScanner</c>, GET JEMS info
-/// and pulse <c>HMI_UnitReady</c> or <c>HMI_UnitNotReady</c> from RouteStep vs
-/// InQueueRouteStepName. Ready also POSTs Start Wip then Auto Assemble with the
-/// WipId from that Get info (cached UserToken cookie, same as Get info).
+/// and write <c>HMI_UnitReady</c> (held 3 s) or pulse <c>HMI_UnitNotReady</c>
+/// from RouteStep vs InQueueRouteStepName. After the ready hold, POSTs Start
+/// Wip, waits for that answer, then Auto Assemble, waits for that answer,
+/// using the WipId from that scan's Get info (cached UserToken cookie).
 /// </summary>
 internal sealed class JemsStationGate : IDisposable
 {
@@ -58,6 +59,8 @@ internal sealed class JemsStationGate : IDisposable
 
         _subscriptions.Clear();
     }
+
+    internal bool IsBusy => Volatile.Read(ref _busy) != 0;
 
     private void OnPlc(PlcSnapshot snapshot)
     {
@@ -126,7 +129,6 @@ internal sealed class JemsStationGate : IDisposable
 
             if (ready)
             {
-                await StartThenAutoAssembleAsync(getInfoBody).ConfigureAwait(false);
                 await _host.WritePlcAsync(
                         new PlcWriteRequest(
                             Guid.NewGuid().ToString("N"),
@@ -135,6 +137,7 @@ internal sealed class JemsStationGate : IDisposable
                                 [PlcLogicalKeys.ScannerUnitReady] = true
                             }))
                     .ConfigureAwait(false);
+                await StartThenAutoAssembleAsync(getInfoBody).ConfigureAwait(false);
                 return;
             }
 
@@ -184,12 +187,14 @@ internal sealed class JemsStationGate : IDisposable
             }
 
             var configuration = _load();
-            var start = await _auth
-                .StartWipAsync(configuration.StartWipUrl, wipId, token)
-                .ConfigureAwait(false);
-            if (!start.Succeeded)
+            try
             {
-                return;
+                await _auth
+                    .StartWipAsync(configuration.StartWipUrl, wipId, token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
             }
 
             await _auth

@@ -4,6 +4,8 @@ public sealed record PlcTagMap(
     IReadOnlyList<PlcTagBinding> Reads,
     IReadOnlyList<PlcTagBinding> Writes)
 {
+    public const int ScannerUnitReadyPulseMs = 3000;
+
     public static PlcTagMap Placeholder { get; } = new(
         Reads:
         [
@@ -19,7 +21,7 @@ public sealed record PlcTagMap(
             new PlcTagBinding(PlcLogicalKeys.ButtonStart, "Hmi_CmdStart", "BOOL", PulseMs: 200),
             new PlcTagBinding(PlcLogicalKeys.ButtonStop, "Hmi_CmdStop", "BOOL", PulseMs: 200),
             new PlcTagBinding(PlcLogicalKeys.ButtonReset, "Hmi_CmdReset", "BOOL", PulseMs: 200),
-            new PlcTagBinding(PlcLogicalKeys.ScannerUnitReady, "HMI_UnitReady", "BOOL", PulseMs: 200),
+            new PlcTagBinding(PlcLogicalKeys.ScannerUnitReady, "HMI_UnitReady", "BOOL", PulseMs: ScannerUnitReadyPulseMs),
             new PlcTagBinding(PlcLogicalKeys.ScannerUnitNotReady, "HMI_UnitNotReady", "BOOL", PulseMs: 200)
         ]);
 

@@ -205,6 +205,9 @@ public sealed class CoreIsolationTests
         Assert.Contains("ClassifyGetInfoPopup", gate, StringComparison.Ordinal);
         Assert.Contains("StartWipAsync", gate, StringComparison.Ordinal);
         Assert.Contains("AutoAssembleWipAsync", gate, StringComparison.Ordinal);
+        var readyWrite = gate.IndexOf("[PlcLogicalKeys.ScannerUnitReady] = true", StringComparison.Ordinal);
+        var startWip = gate.LastIndexOf("StartWipAsync", StringComparison.Ordinal);
+        Assert.True(readyWrite >= 0 && startWip > readyWrite);
         Assert.Contains("TryFindWipId", gate, StringComparison.Ordinal);
         Assert.Contains("GetTokenAsync", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("SignInAsync", gate, StringComparison.Ordinal);
@@ -230,7 +233,10 @@ public sealed class CoreIsolationTests
         Assert.Contains("SignInAtStartupAsync", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "JemsToolModule.cs")), StringComparison.Ordinal);
         Assert.Contains("JemsPrompts.Current", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "JemsViewFactory.cs")), StringComparison.Ordinal);
         Assert.Contains("HMI_UnitReady", hmiJson, StringComparison.Ordinal);
+        Assert.Contains("\"key\": \"scanner.unitReady\", \"cipTag\": \"HMI_UnitReady\", \"type\": \"BOOL\", \"elements\": 1, \"pulseMs\": 3000", hmiJson, StringComparison.Ordinal);
+        Assert.Contains("\"key\": \"scanner.unitNotReady\", \"cipTag\": \"HMI_UnitNotReady\", \"type\": \"BOOL\", \"elements\": 1, \"pulseMs\": 200", hmiJson, StringComparison.Ordinal);
         Assert.Contains("HMI_UnitNotReady", hmiJson, StringComparison.Ordinal);
+        Assert.Contains("ScannerUnitReadyPulseMs = 3000", File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Plc", "PlcTagMap.cs")), StringComparison.Ordinal);
         Assert.Contains("MessageBox.Show(message)", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "MessageBoxJemsPrompt.cs")), StringComparison.Ordinal);
         Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
         Assert.Contains("UseCookies = false", client, StringComparison.Ordinal);
