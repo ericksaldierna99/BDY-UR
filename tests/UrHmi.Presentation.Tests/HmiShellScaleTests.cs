@@ -54,6 +54,16 @@ public sealed class HmiShellScaleTests
         Assert.Contains("DockPanel.Dock=\"Top\"", dashboard, StringComparison.Ordinal);
         Assert.Contains("{Binding ScrewTitleText}", dashboard, StringComparison.Ordinal);
         Assert.Contains("{Binding StationStatusText}", dashboard, StringComparison.Ordinal);
+        var serialValue = SliceStyle(styles, "OverlaySerialValueStyle");
+        Assert.Contains("FontSize\" Value=\"12\"", serialValue, StringComparison.Ordinal);
+        Assert.DoesNotContain("FontSize\" Value=\"22\"", serialValue, StringComparison.Ordinal);
+        Assert.Contains("OverlaySerialValueStyle", dashboard, StringComparison.Ordinal);
+        Assert.Contains("{Binding SerialNumberText}", dashboard, StringComparison.Ordinal);
+        var serialBinding = dashboard.Substring(
+            dashboard.IndexOf("{Binding SerialNumberText}", StringComparison.Ordinal) - 80,
+            160);
+        Assert.Contains("OverlaySerialValueStyle", serialBinding, StringComparison.Ordinal);
+        Assert.DoesNotContain("OverlayMetricValueStyle", serialBinding, StringComparison.Ordinal);
     }
 
     [Fact]

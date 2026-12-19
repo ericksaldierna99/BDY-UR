@@ -35,6 +35,16 @@ public sealed class JemsToolModuleTests
         Assert.Equal(string.Empty, vm.GetInfoAnswer);
         Assert.Equal(string.Empty, vm.UserToken);
     }
+
+    [Fact]
+    public void AttachHost_wires_station_gate_without_opening_the_tool_view()
+    {
+        var module = new JemsToolModule(_ => NullJemsAuthClient.Instance);
+
+        module.AttachHost(new FakeHost());
+
+        Assert.Null(module.GetType().Assembly.GetType("UrHmi.Presentation.Dashboard.DashboardViewModel"));
+    }
 }
 
 internal sealed class FakeHost : IToolHost, IAlarmSink

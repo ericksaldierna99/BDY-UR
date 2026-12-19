@@ -9,6 +9,7 @@ public sealed class DataManToolModule : IToolModule, IBarcodeTelemetry
     private readonly object _gate = new();
     private readonly List<IObserver<BarcodeSnapshot>> _observers = [];
     private IDataManClient? _client;
+    private DataManScannerTrigger? _scannerTrigger;
     private DataManConfiguration _configuration = DataManConfiguration.CreateDefault();
 
     public DataManToolModule()
@@ -75,6 +76,17 @@ public sealed class DataManToolModule : IToolModule, IBarcodeTelemetry
     public IObservable<BarcodeSnapshot> Snapshots { get; }
 
     public void Activate() => EnsureClient();
+
+    public void AttachHost(IToolHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        EnsureClient();
+        lock (_gate)
+        {
+            _scannerTrigger?.Dispose();
+            _scannerTrigger = new DataManScannerTrigger(this, host);
+        }
+    }
 
     public Task TriggerAsync(CancellationToken cancellationToken = default)
     {

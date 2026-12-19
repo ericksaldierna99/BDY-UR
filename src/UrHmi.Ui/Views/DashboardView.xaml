@@ -80,7 +80,7 @@
                           VerticalAlignment="Center"
                           MinWidth="120">
                 <TextBlock Style="{DynamicResource OverlayMetricLabelStyle}" Text="SN" />
-                <TextBlock Style="{DynamicResource OverlayMetricValueStyle}"
+                <TextBlock Style="{DynamicResource OverlaySerialValueStyle}"
                            Text="{Binding SerialNumberText}"
                            TextTrimming="CharacterEllipsis" />
               </StackPanel>

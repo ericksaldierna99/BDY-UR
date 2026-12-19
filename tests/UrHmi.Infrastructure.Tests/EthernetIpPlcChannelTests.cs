@@ -105,6 +105,39 @@ public sealed class EthernetIpPlcChannelTests
     }
 
     [Fact]
+    public async Task Reads_bool_scanner_trigger_and_pulses_unit_ready()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var plc = new CompactLogixTestPlc();
+        plc.Tags["HMI_TriggerScanner"] = true;
+        var server = ServeAsync(listener, plc);
+
+        await using var channel = new EthernetIpPlcChannel(
+            WithLoopbackMap(),
+            NullLogger<EthernetIpPlcChannel>.Instance);
+        var snapshots = new List<PlcSnapshot>();
+        using var sub = channel.Snapshots.Subscribe(new Collector(snapshots));
+
+        await channel.ConnectAsync(IPAddress.Loopback.ToString(), port);
+        await channel.ReadProcessAsync();
+        var write = await channel.WriteAsync(new PlcWriteRequest(
+            "unit-ready",
+            new Dictionary<string, object?> { [PlcLogicalKeys.ScannerUnitReady] = true }));
+        await channel.DisconnectAsync();
+        listener.Stop();
+        await server;
+
+        Assert.Equal(WriteOutcome.Accepted, write.Outcome);
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal(true, snapshot.Tags.Value![PlcLogicalKeys.ScannerTrigger].Value);
+        Assert.Equal(Freshness.Live, snapshot.Tags.Value[PlcLogicalKeys.ScannerTrigger].Freshness);
+        Assert.Equal(false, plc.Tags["HMI_UnitReady"]);
+        Assert.True(plc.UnitReadyPulseCount >= 1);
+    }
+
+    [Fact]
     public async Task Missing_cip_tag_is_unavailable_and_does_not_drop_the_session()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -289,6 +322,11 @@ public sealed class EthernetIpPlcChannelTests
                 plc.StartPulseCount++;
             }
 
+            if (tag == "HMI_UnitReady" && decoded is true)
+            {
+                plc.UnitReadyPulseCount++;
+            }
+
             return Reply(EthernetIpProtocol.ServiceWriteTagReply, EthernetIpProtocol.StatusSuccess, []);
         }
 
@@ -345,6 +383,8 @@ public sealed class EthernetIpPlcChannelTests
         public Dictionary<string, object?> Tags { get; } = new(StringComparer.Ordinal);
         public HashSet<string> MissingWrites { get; } = new(StringComparer.Ordinal);
         public int StartPulseCount { get; set; }
+
+        public int UnitReadyPulseCount { get; set; }
     }
 
     private sealed class Collector : IObserver<PlcSnapshot>

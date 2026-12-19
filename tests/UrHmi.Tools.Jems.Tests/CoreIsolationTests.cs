@@ -198,6 +198,15 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("AbortWipUrl", client, StringComparison.Ordinal);
         Assert.DoesNotContain("RouteStep", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("InQueueRouteStepName", xaml, StringComparison.Ordinal);
+        var gate = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "JemsStationGate.cs"));
+        Assert.Contains("HMI_UnitReady", gate, StringComparison.Ordinal);
+        Assert.Contains("HMI_UnitNotReady", gate, StringComparison.Ordinal);
+        Assert.Contains("GetWipInformationAsync", gate, StringComparison.Ordinal);
+        Assert.Contains("ClassifyGetInfoPopup", gate, StringComparison.Ordinal);
+        Assert.DoesNotContain("HMI_BOLT_TRACKER", gate, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", gate, StringComparison.Ordinal);
+        Assert.Contains("HMI_UnitReady", hmiJson, StringComparison.Ordinal);
+        Assert.Contains("HMI_UnitNotReady", hmiJson, StringComparison.Ordinal);
         Assert.Contains("MessageBox.Show(message)", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "MessageBoxJemsPrompt.cs")), StringComparison.Ordinal);
         Assert.Contains("UserTokenCookieName", client, StringComparison.Ordinal);
         Assert.Contains("UseCookies = false", client, StringComparison.Ordinal);
