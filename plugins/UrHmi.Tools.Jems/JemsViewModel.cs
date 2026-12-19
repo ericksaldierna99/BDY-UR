@@ -18,6 +18,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
     public const string MissingWipIdMessage = "WipId is empty.";
     public const string ReadyPopup = "Unit ready to be processed in this station";
     public const string NotReadyPopup = "Unit not ready for this station";
+    public const string StationNotReadyPopup = "Unit Not Ready for this station";
     public const string FailedPopup = "Failed at getting Information";
 
     private static readonly JsonSerializerOptions PrettyJson = new()

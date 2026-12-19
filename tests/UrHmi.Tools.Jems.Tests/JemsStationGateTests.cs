@@ -30,6 +30,7 @@ public sealed class JemsStationGateTests
         Assert.Equal("token", auth.LastUserToken);
         Assert.Equal(PlcLogicalKeys.ScannerUnitReady, Assert.Single(host.Writes).Tags.Keys.Single());
         Assert.Equal(true, host.Writes[0].Tags[PlcLogicalKeys.ScannerUnitReady]);
+        Assert.Equal(0, host.StopCalls);
     }
 
     [Fact]
@@ -39,14 +40,18 @@ public sealed class JemsStationGateTests
             new JemsHttpResult(200, "token"),
             getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"OTHER"}"""));
         var host = new GateHost();
-        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+        var prompt = new RecordingPrompt();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig, prompt: prompt);
 
         host.PublishTrigger(false);
         host.PublishTrigger(true);
         host.PublishSerial("SN-WAIT");
-        await host.WaitForWriteAsync();
+        await host.WaitForStopAsync();
 
         Assert.Equal(PlcLogicalKeys.ScannerUnitNotReady, Assert.Single(host.Writes).Tags.Keys.Single());
+        Assert.Equal(JemsViewModel.StationNotReadyPopup, Assert.Single(prompt.Messages));
+        Assert.Equal("Unit Not Ready for this station", prompt.Messages[0]);
+        Assert.Equal(1, host.StopCalls);
     }
 
     [Fact]
@@ -56,14 +61,17 @@ public sealed class JemsStationGateTests
             new JemsHttpResult(200, "token"),
             getWip: new JemsHttpResult(500, "down"));
         var host = new GateHost();
-        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+        var prompt = new RecordingPrompt();
+        using var sut = new JemsStationGate(host, auth, DefaultConfig, prompt: prompt);
 
         host.PublishTrigger(false);
         host.PublishTrigger(true);
         host.PublishSerial("SN-FAIL");
-        await host.WaitForWriteAsync();
+        await host.WaitForStopAsync();
 
         Assert.Equal(PlcLogicalKeys.ScannerUnitNotReady, Assert.Single(host.Writes).Tags.Keys.Single());
+        Assert.Equal(JemsViewModel.StationNotReadyPopup, Assert.Single(prompt.Messages));
+        Assert.Equal(1, host.StopCalls);
     }
 
     [Fact]
@@ -110,6 +118,7 @@ public sealed class JemsStationGateTests
         private readonly SnapshotFeed<BarcodeSnapshot> _barcode = new(BarcodeSnapshot.Unavailable());
         private readonly List<PlcWriteRequest> _writes = [];
         private readonly TaskCompletionSource<bool> _wrote = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<bool> _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public IReadOnlyList<PlcWriteRequest> Writes
         {
@@ -131,6 +140,8 @@ public sealed class JemsStationGateTests
 
         public IBarcodeTelemetry Barcode { get; }
 
+        public int StopCalls { get; private set; }
+
         public GateHost() => Barcode = new FeedBarcode(_barcode);
 
         public Task<WriteResult> WritePlcAsync(
@@ -146,8 +157,18 @@ public sealed class JemsStationGateTests
             return Task.FromResult(new WriteResult(WriteOutcome.Accepted, request.CorrelationId, null));
         }
 
+        public Task StopStationAsync(CancellationToken cancellationToken = default)
+        {
+            StopCalls++;
+            _stopped.TrySetResult(true);
+            return Task.CompletedTask;
+        }
+
         public Task WaitForWriteAsync() =>
             _wrote.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        public Task WaitForStopAsync() =>
+            _stopped.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
         public void PublishTrigger(bool on)
         {

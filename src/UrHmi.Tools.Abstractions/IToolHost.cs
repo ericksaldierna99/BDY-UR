@@ -27,6 +27,14 @@ public interface IToolHost
     Task<WriteResult> WritePlcAsync(PlcWriteRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Same sequence as the Dashboard Stop button: pulse <c>button.stop</c>
+    /// then Dashboard Server <c>stop</c> on 29999. Default is a no-op so
+    /// existing hosts and tests do not break.
+    /// </summary>
+    Task StopStationAsync(CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    /// <summary>
     /// Attaches barcode/tightening telemetry after the tool catalog is built.
     /// Default is a no-op so existing hosts do not break.
     /// </summary>

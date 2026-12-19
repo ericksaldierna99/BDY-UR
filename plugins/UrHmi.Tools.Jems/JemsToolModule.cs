@@ -39,7 +39,12 @@ public sealed class JemsToolModule : IToolModule
             var client = EnsureClient(configuration);
             var session = EnsureSession(client);
             _stationGate?.Dispose();
-            _stationGate = new JemsStationGate(host, client, () => JemsConfigStore.LoadOrCreate(), session);
+            _stationGate = new JemsStationGate(
+                host,
+                client,
+                () => JemsConfigStore.LoadOrCreate(),
+                session,
+                _prompt ?? JemsPrompts.Current);
             _ = session.SignInAtStartupAsync();
         }
     }

@@ -1,4 +1,5 @@
 using UrHmi.Application.Authorization;
+using UrHmi.Application.Jog;
 using UrHmi.Application.Telemetry;
 using UrHmi.Application.Tools;
 using UrHmi.Domain;
@@ -70,6 +71,29 @@ public sealed class ToolHostTests
 
         Assert.Same(NullBarcodeTelemetry.Instance, host.Barcode);
         Assert.Same(NullTighteningTelemetry.Instance, host.Tightening);
+    }
+
+    [Fact]
+    public async Task Stop_station_pulses_button_stop_and_halts_the_ur_program()
+    {
+        var channel = new RecordingPlcChannel
+        {
+            Result = new WriteResult(WriteOutcome.Accepted, "stop", "ok")
+        };
+        var jog = new RecordingJog();
+        var host = new ToolHost(
+            new StubPlcTelemetry(),
+            new StubRobotTelemetry(),
+            new StubAlarms(),
+            channel,
+            new AllowAuthorization(),
+            jog);
+
+        await host.StopStationAsync();
+
+        var write = Assert.Single(channel.Writes);
+        Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonStop]);
+        Assert.Equal(1, jog.StopProgramCalls);
     }
 
     private sealed class AllowAuthorization : IAuthorizationService
@@ -158,5 +182,56 @@ public sealed class ToolHostTests
         public void Dispose()
         {
         }
+    }
+
+    private sealed class RecordingJog : IRobotJogService
+    {
+        public int StopProgramCalls { get; private set; }
+
+        public IReadOnlyList<SavedJogPose> Slots { get; } = SavedJogPose.EmptySlots();
+
+        public bool IsFreedriveActive => false;
+
+        public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<JogResult> SaveCurrentAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> GoToAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> InitializeAsync(
+            RobotSnapshot snapshot,
+            Action<string>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
+        {
+            StopProgramCalls++;
+            return Task.FromResult(JogResult.Ok("Stopped"));
+        }
+
+        public Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> SetBaseZThenGoHomeAsync(
+            RobotSnapshot snapshot,
+            Func<RobotSnapshot> live,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EndFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public void StopFreedrive()
+        {
+        }
+
+        public Task<JogResult> DeleteAsync(int slot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
     }
 }

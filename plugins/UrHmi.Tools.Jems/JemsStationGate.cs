@@ -16,6 +16,7 @@ internal sealed class JemsStationGate : IDisposable
     private readonly IJemsAuthClient _auth;
     private readonly Func<JemsConfiguration> _load;
     private readonly JemsUserSession _session;
+    private readonly IJemsPrompt _prompt;
     private readonly object _gate = new();
     private readonly List<IDisposable> _subscriptions = [];
     private object? _previous;
@@ -27,12 +28,14 @@ internal sealed class JemsStationGate : IDisposable
         IToolHost host,
         IJemsAuthClient auth,
         Func<JemsConfiguration>? load = null,
-        JemsUserSession? session = null)
+        JemsUserSession? session = null,
+        IJemsPrompt? prompt = null)
     {
         _host = host;
         _auth = auth;
         _load = load ?? (() => JemsConfigStore.LoadOrCreate());
         _session = session ?? new JemsUserSession(auth, _load);
+        _prompt = prompt ?? NullJemsPrompt.Instance;
         _subscriptions.Add(host.Plc.Subscribe(new PlcObserver(this)));
         if (host.Barcode is { } barcode)
         {
@@ -110,30 +113,29 @@ internal sealed class JemsStationGate : IDisposable
 
         try
         {
-            var ready = await IsReadyAsync(serialNumber).ConfigureAwait(false);
-            var key = ready ? PlcLogicalKeys.ScannerUnitReady : PlcLogicalKeys.ScannerUnitNotReady;
-            await _host.WritePlcAsync(
-                    new PlcWriteRequest(
-                        Guid.NewGuid().ToString("N"),
-                        new Dictionary<string, object?>(StringComparer.Ordinal) { [key] = true }))
-                .ConfigureAwait(false);
-        }
-        catch (Exception)
-        {
+            var ready = false;
             try
+            {
+                ready = await IsReadyAsync(serialNumber).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+            }
+
+            if (ready)
             {
                 await _host.WritePlcAsync(
                         new PlcWriteRequest(
                             Guid.NewGuid().ToString("N"),
                             new Dictionary<string, object?>(StringComparer.Ordinal)
                             {
-                                [PlcLogicalKeys.ScannerUnitNotReady] = true
+                                [PlcLogicalKeys.ScannerUnitReady] = true
                             }))
                     .ConfigureAwait(false);
+                return;
             }
-            catch (Exception)
-            {
-            }
+
+            await AnnounceNotReadyAndStopAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -159,6 +161,27 @@ internal sealed class JemsStationGate : IDisposable
             result.Body,
             configuration.RouteStep);
         return popup == JemsViewModel.ReadyPopup;
+    }
+
+    private async Task AnnounceNotReadyAndStopAsync()
+    {
+        try
+        {
+            await _host.WritePlcAsync(
+                    new PlcWriteRequest(
+                        Guid.NewGuid().ToString("N"),
+                        new Dictionary<string, object?>(StringComparer.Ordinal)
+                        {
+                            [PlcLogicalKeys.ScannerUnitNotReady] = true
+                        }))
+                .ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+        }
+
+        _prompt.ShowUnitNotReady();
+        await _host.StopStationAsync().ConfigureAwait(false);
     }
 
     private static object? ReadTrigger(PlcSnapshot snapshot)

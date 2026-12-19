@@ -1065,6 +1065,7 @@ public sealed class JemsViewModelTests
         Assert.Equal(JemsViewModel.FailedPopup, JemsViewModel.ClassifyGetInfoPopup(true, "SN", """{"wip":true}""", route));
         Assert.Equal("Unit ready to be processed in this station", JemsViewModel.ReadyPopup);
         Assert.Equal("Unit not ready for this station", JemsViewModel.NotReadyPopup);
+        Assert.Equal("Unit Not Ready for this station", JemsViewModel.StationNotReadyPopup);
         Assert.Equal("Failed at getting Information", JemsViewModel.FailedPopup);
     }
 
