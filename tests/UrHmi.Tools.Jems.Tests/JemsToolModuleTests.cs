@@ -45,6 +45,43 @@ public sealed class JemsToolModuleTests
 
         Assert.Null(module.GetType().Assembly.GetType("UrHmi.Presentation.Dashboard.DashboardViewModel"));
     }
+
+    [Fact]
+    public async Task AttachHost_signs_in_at_startup_with_jems_json_credentials()
+    {
+        var auth = new RecordingAuthClient(new JemsHttpResult(200, """{"UserToken":"boot-token"}"""));
+        var prompt = new RecordingPrompt();
+        var module = new JemsToolModule(_ => auth, prompt);
+
+        module.AttachHost(new FakeHost());
+        await WaitForAsync(() => auth.SignInCalls == 1);
+
+        Assert.Equal(1, auth.SignInCalls);
+        Assert.Equal(JemsConfiguration.DefaultSignInUrl, auth.LastSignInUrl);
+        Assert.Empty(prompt.Messages);
+    }
+
+    [Fact]
+    public async Task AttachHost_popups_when_startup_sign_in_fails()
+    {
+        var auth = new RecordingAuthClient(new JemsHttpResult(500, "down"));
+        var prompt = new RecordingPrompt();
+        var module = new JemsToolModule(_ => auth, prompt);
+
+        module.AttachHost(new FakeHost());
+        await WaitForAsync(() => prompt.Messages.Count == 1);
+
+        Assert.Equal("JEMS Sign In failed. HTTP 500.", Assert.Single(prompt.Messages));
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+    }
 }
 
 internal sealed class FakeHost : IToolHost, IAlarmSink

@@ -1208,6 +1208,8 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
 
     public string? LastPassword { get; private set; }
 
+    public int SignInCalls { get; private set; }
+
     public string? LastSignInUrl { get; private set; }
 
     public string? LastGetWipUrl { get; private set; }
@@ -1252,6 +1254,7 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         string signInUrl,
         CancellationToken cancellationToken = default)
     {
+        SignInCalls++;
         LastUser = user;
         LastPassword = password;
         LastSignInUrl = signInUrl;

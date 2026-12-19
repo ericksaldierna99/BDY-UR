@@ -40,6 +40,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
 
     /// <summary>Sign In response body, held in memory only. Never written to jems.json.</summary>
     private string _userToken = string.Empty;
+    private readonly JemsUserSession? _session;
 
     public JemsViewModel(
         IToolHost host,
@@ -47,6 +48,17 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         IJemsAuthClient? authClient = null,
         string? configDirectory = null,
         IJemsPrompt? prompt = null)
+        : this(host, configuration, authClient, configDirectory, prompt, session: null)
+    {
+    }
+
+    internal JemsViewModel(
+        IToolHost host,
+        JemsConfiguration? configuration,
+        IJemsAuthClient? authClient,
+        string? configDirectory,
+        IJemsPrompt? prompt,
+        JemsUserSession? session)
     {
         ArgumentNullException.ThrowIfNull(host);
         _ui = SynchronizationContext.Current;
@@ -55,6 +67,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         _configPath = JemsConfigStore.ResolvePath(configDirectory);
         _auth = authClient ?? NullJemsAuthClient.Instance;
         _prompt = prompt ?? NullJemsPrompt.Instance;
+        _session = session;
         _user = loaded.User;
         _password = loaded.Password;
         _signInUrl = loaded.SignInUrl;
@@ -134,7 +147,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
 
     internal string RouteStep => _routeStep;
 
-    internal string UserToken => _userToken;
+    internal string UserToken => _session?.Peek() ?? _userToken;
 
     public void UsePrompt(IJemsPrompt prompt) =>
         _prompt = prompt ?? NullJemsPrompt.Instance;
@@ -163,7 +176,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
             return;
         }
 
-        if (string.IsNullOrEmpty(_userToken))
+        var token = await TokenAsync().ConfigureAwait(false);
+        if (string.IsNullOrEmpty(token))
         {
             SetStartWipAnswer(MissingUserTokenMessage);
             return;
@@ -173,7 +187,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         try
         {
             var result = await _auth
-                .StartWipAsync(_startWipUrl, wipId, _userToken)
+                .StartWipAsync(_startWipUrl, wipId, token)
                 .ConfigureAwait(false);
             var body = result.Body ?? string.Empty;
             if (!result.Succeeded)
@@ -215,7 +229,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
             return;
         }
 
-        if (string.IsNullOrEmpty(_userToken))
+        var token = await TokenAsync().ConfigureAwait(false);
+        if (string.IsNullOrEmpty(token))
         {
             SetAutoAssembleWipAnswer(MissingUserTokenMessage);
             return;
@@ -225,7 +240,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         try
         {
             var result = await _auth
-                .AutoAssembleWipAsync(_autoAssembleWipUrl, wipId, _userToken)
+                .AutoAssembleWipAsync(_autoAssembleWipUrl, wipId, token)
                 .ConfigureAwait(false);
             var body = result.Body ?? string.Empty;
             if (!result.Succeeded)
@@ -267,7 +282,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
             return;
         }
 
-        if (string.IsNullOrEmpty(_userToken))
+        var token = await TokenAsync().ConfigureAwait(false);
+        if (string.IsNullOrEmpty(token))
         {
             SetCompleteWipAnswer(MissingUserTokenMessage);
             return;
@@ -277,7 +293,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         try
         {
             var result = await _auth
-                .CompleteWipAsync(_completeWipUrl, wipId, _userToken)
+                .CompleteWipAsync(_completeWipUrl, wipId, token)
                 .ConfigureAwait(false);
             var body = result.Body ?? string.Empty;
             if (!result.Succeeded)
@@ -319,14 +335,17 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         {
             ReloadFromJson();
             var result = await _auth.SignInAsync(User, Password, _signInUrl).ConfigureAwait(false);
+            var token = result.Succeeded ? result.Body ?? string.Empty : string.Empty;
+            _session?.Replace(token);
             Post(() =>
             {
                 Answer = result.Body ?? string.Empty;
-                _userToken = result.Succeeded ? result.Body ?? string.Empty : string.Empty;
+                _userToken = token;
             });
         }
         catch (Exception ex)
         {
+            _session?.Replace(string.Empty);
             Post(() =>
             {
                 Answer = ex.Message;
@@ -357,7 +376,8 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         var url = JemsConfiguration.WithSerialNumber(_getWipUrl, sn);
         try
         {
-            if (string.IsNullOrEmpty(_userToken))
+            var token = await TokenAsync().ConfigureAwait(false);
+            if (string.IsNullOrEmpty(token))
             {
                 SetGetInfoAnswer(MissingUserTokenMessage);
                 SetWipId(string.Empty);
@@ -367,7 +387,7 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
 
             SetGetInfoAnswer("Requesting…" + Environment.NewLine + url);
             var result = await _auth
-                .GetWipInformationAsync(_getWipUrl, sn, _userToken)
+                .GetWipInformationAsync(_getWipUrl, sn, token)
                 .ConfigureAwait(false);
             var body = result.Body ?? string.Empty;
             if (!result.Succeeded)
@@ -585,6 +605,9 @@ public sealed partial class JemsViewModel : ObservableObject, IJemsGetInfo, IDis
         CompleteWipAnswer = text;
         Post(() => CompleteWipAnswer = text);
     }
+
+    private Task<string> TokenAsync() =>
+        _session is null ? Task.FromResult(_userToken) : _session.GetTokenAsync();
 
     private void ReloadFromJson()
     {

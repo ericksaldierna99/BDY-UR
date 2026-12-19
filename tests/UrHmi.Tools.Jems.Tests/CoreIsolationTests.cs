@@ -205,6 +205,14 @@ public sealed class CoreIsolationTests
         Assert.Contains("ClassifyGetInfoPopup", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("HMI_BOLT_TRACKER", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", gate, StringComparison.Ordinal);
+        var session = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "JemsUserSession.cs"));
+        Assert.Contains("FromHours(10)", session, StringComparison.Ordinal);
+        Assert.Contains("SignInAsync", session, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", session, StringComparison.Ordinal);
+        Assert.DoesNotContain("WriteAllText", session, StringComparison.Ordinal);
+        Assert.DoesNotContain("JemsConfigStore.Save", session, StringComparison.Ordinal);
+        Assert.Contains("SignInAtStartupAsync", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "JemsToolModule.cs")), StringComparison.Ordinal);
+        Assert.Contains("JemsPrompts.Current", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "JemsViewFactory.cs")), StringComparison.Ordinal);
         Assert.Contains("HMI_UnitReady", hmiJson, StringComparison.Ordinal);
         Assert.Contains("HMI_UnitNotReady", hmiJson, StringComparison.Ordinal);
         Assert.Contains("MessageBox.Show(message)", File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems.Ui", "MessageBoxJemsPrompt.cs")), StringComparison.Ordinal);

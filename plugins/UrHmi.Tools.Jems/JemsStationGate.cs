@@ -15,19 +15,24 @@ internal sealed class JemsStationGate : IDisposable
     private readonly IToolHost _host;
     private readonly IJemsAuthClient _auth;
     private readonly Func<JemsConfiguration> _load;
+    private readonly JemsUserSession _session;
     private readonly object _gate = new();
     private readonly List<IDisposable> _subscriptions = [];
     private object? _previous;
     private DateTimeOffset? _armedUtc;
-    private string _userToken = string.Empty;
     private int _busy;
     private int _disposed;
 
-    public JemsStationGate(IToolHost host, IJemsAuthClient auth, Func<JemsConfiguration>? load = null)
+    public JemsStationGate(
+        IToolHost host,
+        IJemsAuthClient auth,
+        Func<JemsConfiguration>? load = null,
+        JemsUserSession? session = null)
     {
         _host = host;
         _auth = auth;
         _load = load ?? (() => JemsConfigStore.LoadOrCreate());
+        _session = session ?? new JemsUserSession(auth, _load);
         _subscriptions.Add(host.Plc.Subscribe(new PlcObserver(this)));
         if (host.Barcode is { } barcode)
         {
@@ -48,7 +53,6 @@ internal sealed class JemsStationGate : IDisposable
         }
 
         _subscriptions.Clear();
-        _userToken = string.Empty;
     }
 
     private void OnPlc(PlcSnapshot snapshot)
@@ -140,7 +144,7 @@ internal sealed class JemsStationGate : IDisposable
     private async Task<bool> IsReadyAsync(string serialNumber)
     {
         var configuration = _load();
-        var token = await EnsureTokenAsync(configuration).ConfigureAwait(false);
+        var token = await _session.GetTokenAsync().ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
             return false;
@@ -155,28 +159,6 @@ internal sealed class JemsStationGate : IDisposable
             result.Body,
             configuration.RouteStep);
         return popup == JemsViewModel.ReadyPopup;
-    }
-
-    private async Task<string> EnsureTokenAsync(JemsConfiguration configuration)
-    {
-        lock (_gate)
-        {
-            if (!string.IsNullOrWhiteSpace(_userToken))
-            {
-                return _userToken;
-            }
-        }
-
-        var signIn = await _auth
-            .SignInAsync(configuration.User, configuration.Password, configuration.SignInUrl)
-            .ConfigureAwait(false);
-        var token = signIn.Succeeded ? signIn.Body ?? string.Empty : string.Empty;
-        lock (_gate)
-        {
-            _userToken = token;
-        }
-
-        return token;
     }
 
     private static object? ReadTrigger(PlcSnapshot snapshot)
