@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -36,13 +37,21 @@ public static class SpinBridgeResultDecoder
             return null;
         }
 
+        var dump = DescribeReceived(latest);
         return latest switch
         {
             byte[] bytes =>
-                $"LatestResult is {bytes.Length} undecoded bytes. JoiningResultDataType did not decode.",
+                $"LatestResult is {bytes.Length} undecoded bytes. JoiningResultDataType did not decode. {dump}",
             null => "LatestResult value is empty.",
-            _ => "Joining result did not contain overallResultValues Final Torque/Angle."
+            _ => "Joining result did not contain overallResultValues Final Torque/Angle. " + dump
         };
+    }
+
+    internal static string DescribeReceived(object? value)
+    {
+        var parts = new List<string>();
+        DescribeValue(value, parts, 0);
+        return parts.Count == 0 ? "Received empty." : "Received " + string.Join("; ", parts) + ".";
     }
 
     private static SpinBridgeMeasuredPair Merge(SpinBridgeMeasuredPair left, SpinBridgeMeasuredPair right) =>
@@ -87,6 +96,15 @@ public static class SpinBridgeResultDecoder
     private static SpinBridgeMeasuredPair Extract(object? value)
     {
         value = OpcValues.Unwrap(value);
+        if (value is byte[] binary)
+        {
+            var fromBinary = ExtractBinary(binary);
+            if (fromBinary.TorqueNm is not null || fromBinary.AngleDeg is not null)
+            {
+                return fromBinary;
+            }
+        }
+
         var fromContent = ExtractFromResultContent(value);
         if (fromContent.TorqueNm is not null || fromContent.AngleDeg is not null)
         {
@@ -129,7 +147,11 @@ public static class SpinBridgeResultDecoder
                 continue;
             }
 
-            if (TryGetNamedMember(joining, "overallResultValues", out var overall) && overall is not null)
+            if (joining is byte[] binary)
+            {
+                merged = Merge(merged, ExtractBinary(binary));
+            }
+            else if (TryGetNamedMember(joining, "overallResultValues", out var overall) && overall is not null)
             {
                 merged = Merge(merged, ExtractOverall(overall));
             }
@@ -400,7 +422,11 @@ public static class SpinBridgeResultDecoder
 
         switch (value)
         {
-            case byte[]:
+            case byte[] binary:
+                var fromBinary = ExtractBinary(binary);
+                torque ??= fromBinary.TorqueNm;
+                angle ??= fromBinary.AngleDeg;
+                depth ??= fromBinary.DepthMm;
                 return;
             case string text:
                 Assign(text, null, ref torque, ref angle, ref depth);
@@ -598,9 +624,188 @@ public static class SpinBridgeResultDecoder
 
     private static bool NamesEqual(string actual, string expected) =>
         string.Equals(
-            Normalize(actual).Replace(" ", "", StringComparison.Ordinal),
-            Normalize(expected).Replace(" ", "", StringComparison.Ordinal),
+            Normalize(OpcValues.FieldKey(actual)).Replace(" ", "", StringComparison.Ordinal),
+            Normalize(OpcValues.FieldKey(expected)).Replace(" ", "", StringComparison.Ordinal),
             StringComparison.OrdinalIgnoreCase);
+
+    private static SpinBridgeMeasuredPair ExtractBinary(byte[] data)
+    {
+        double? torque = null;
+        double? angle = null;
+        double? depth = null;
+        foreach (var (name, index) in FindUtf8Names(data))
+        {
+            if (!TryReadDoubleAfter(data, index + Encoding.UTF8.GetByteCount(name), out var number))
+            {
+                continue;
+            }
+
+            Assign(name, number, ref torque, ref angle, ref depth);
+            if (torque is not null && angle is not null && depth is not null)
+            {
+                break;
+            }
+        }
+
+        return new SpinBridgeMeasuredPair(torque, angle, depth);
+    }
+
+    private static IEnumerable<(string Name, int Index)> FindUtf8Names(byte[] data)
+    {
+        string[] names =
+        [
+            "final insertion depth",
+            "Final Insertion Depth (mm)",
+            "final torque",
+            "Final Torque (Nm)",
+            "final angle",
+            "Final Angle (°)",
+            "Final Angle (deg)"
+        ];
+
+        foreach (var name in names)
+        {
+            var needle = Encoding.UTF8.GetBytes(name);
+            var index = IndexOf(data, needle);
+            if (index >= 0)
+            {
+                yield return (name, index);
+            }
+        }
+    }
+
+    private static int IndexOf(byte[] haystack, byte[] needle)
+    {
+        if (needle.Length == 0 || haystack.Length < needle.Length)
+        {
+            return -1;
+        }
+
+        var end = haystack.Length - needle.Length;
+        for (var i = 0; i <= end; i++)
+        {
+            var matched = true;
+            for (var j = 0; j < needle.Length; j++)
+            {
+                if (haystack[i + j] != needle[j])
+                {
+                    matched = false;
+                    break;
+                }
+            }
+
+            if (matched)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool TryReadDoubleAfter(byte[] data, int start, out double number)
+    {
+        var limit = Math.Min(data.Length - 9, start + 96);
+        for (var i = Math.Max(0, start); i <= limit; i++)
+        {
+            if (data[i] != 11)
+            {
+                continue;
+            }
+
+            number = BitConverter.ToDouble(data, i + 1);
+            if (!double.IsNaN(number) && !double.IsInfinity(number) && Math.Abs(number) < 1_000_000)
+            {
+                return true;
+            }
+        }
+
+        number = 0;
+        return false;
+    }
+
+    private static void DescribeValue(object? value, List<string> parts, int depth)
+    {
+        if (parts.Count >= 10 || depth > 5)
+        {
+            return;
+        }
+
+        switch (value)
+        {
+            case null:
+                parts.Add("null");
+                return;
+            case byte[] bytes:
+                parts.Add($"{bytes.Length} undecoded bytes");
+                return;
+            case string text:
+                parts.Add(LooksLikeJson(text) ? "JSON string" : $"string '{TrimDump(text, 40)}'");
+                return;
+            case IDictionary dictionary:
+                var keys = new List<string>();
+                object? content = null;
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    var key = Convert.ToString(entry.Key, CultureInfo.InvariantCulture);
+                    if (key is not null)
+                    {
+                        keys.Add(OpcValues.FieldKey(key));
+                    }
+
+                    if (key is not null && NamesEqual(key, "ResultContent"))
+                    {
+                        content = entry.Value;
+                    }
+                }
+
+                parts.Add("Dictionary keys=" + string.Join(",", keys.Take(8)));
+                if (content is not null)
+                {
+                    DescribeResultContent(content, parts, depth + 1);
+                }
+
+                return;
+            case IEnumerable enumerable and not string:
+                DescribeResultContent(enumerable, parts, depth);
+                return;
+            default:
+                parts.Add(value.GetType().Name);
+                foreach (var (name, member) in Members(value))
+                {
+                    if (NamesEqual(name, "ResultContent"))
+                    {
+                        DescribeResultContent(member, parts, depth + 1);
+                    }
+                }
+
+                return;
+        }
+    }
+
+    private static void DescribeResultContent(object? content, List<string> parts, int depth)
+    {
+        var items = Enumerate(content).ToArray();
+        parts.Add($"ResultContent[{items.Length}]");
+        if (items.Length == 0)
+        {
+            return;
+        }
+
+        DescribeValue(OpcValues.Unwrap(items[0]) ?? items[0], parts, depth + 1);
+    }
+
+    private static bool LooksLikeJson(string text)
+    {
+        var start = text.AsSpan().TrimStart();
+        return start.Length > 0 && start[0] is '{' or '[';
+    }
+
+    private static string TrimDump(string text, int max)
+    {
+        var trimmed = text.Trim();
+        return trimmed.Length <= max ? trimmed : trimmed[..max] + "…";
+    }
 
     private static string Normalize(string name)
     {

@@ -1,3 +1,4 @@
+using System.Text;
 using UrHmi.Domain;
 
 namespace UrHmi.Tools.Screwdriver.Tests;
@@ -314,6 +315,35 @@ public sealed class SpinBridgeOpcUaClientTests
     }
 
     [Fact]
+    public async Task Ns9_result_content_binary_joining_is_live()
+    {
+        const string latest = SpinBridgeNodes.LatestResult;
+        var channel = BaseTree(latest);
+        channel.Map(latest);
+        channel.Values[latest] = new Dictionary<string, object?>
+        {
+            ["Name"] = "JoiningResult",
+            ["OverallResultValues"] = Array.Empty<object>(),
+            ["ResultContent"] = new object[]
+            {
+                NamedDoubleBinary(
+                    ("final torque", 2.0039),
+                    ("final insertion depth", 12.422),
+                    ("final angle", 1410.10))
+            }
+        };
+
+        using var client = new SpinBridgeOpcUaClient(TestConfig(), channel);
+        client.Start();
+
+        var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
+        Assert.Equal(2.0039, reading.TorqueNm.Value);
+        Assert.Equal(1410.10, reading.AngleDeg.Value);
+        Assert.Equal(12.422, reading.DepthMm.Value);
+        Assert.Null(reading.Channel.LastError);
+    }
+
+    [Fact]
     public async Task LatestResult_variable_maps_joining_result_without_child_nodes()
     {
         const string latest = "ns=1;s=LatestResult";
@@ -522,6 +552,23 @@ public sealed class SpinBridgeOpcUaClientTests
             "ns=1;s=Results",
             FakeOpcUaChannel.Node(latest, SpinBridgeNodes.LatestResultName));
         return channel;
+    }
+
+    private static byte[] NamedDoubleBinary(params (string Name, double Value)[] rows)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        foreach (var (name, value) in rows)
+        {
+            var utf8 = Encoding.UTF8.GetBytes(name);
+            writer.Write(utf8.Length);
+            writer.Write(utf8);
+            writer.Write((byte)11);
+            writer.Write(value);
+        }
+
+        writer.Flush();
+        return stream.ToArray();
     }
 
     private static FakeOpcUaChannel SpinTree(double? torque, double? angle)
