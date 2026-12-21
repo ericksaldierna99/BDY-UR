@@ -410,6 +410,25 @@ public sealed class SpinBridgeOpcUaClientTests
     }
 
     [Fact]
+    public async Task JoiningResultDataType_binary_LatestResult_maps_torque_angle_depth()
+    {
+        const string latest = SpinBridgeNodes.LatestResult;
+        var channel = BaseTree(latest);
+        channel.Map(latest);
+        channel.Values[latest] = PadJoiningResult(7236, 5.40, 83.1, 3.82);
+
+        using var client = new SpinBridgeOpcUaClient(TestConfig(), channel);
+        client.Start();
+
+        var reading = await WaitForAsync(client, value => value.TorqueNm.Freshness == Freshness.Live);
+
+        Assert.Equal(5.40, reading.TorqueNm.Value);
+        Assert.Equal(83.1, reading.AngleDeg.Value);
+        Assert.Equal(3.82, reading.DepthMm.Value);
+        Assert.Null(reading.Channel.LastError);
+    }
+
+    [Fact]
     public async Task Undecoded_binary_LatestResult_logs_the_opc_error()
     {
         const string latest = "ns=1;s=LatestResult";
@@ -569,6 +588,31 @@ public sealed class SpinBridgeOpcUaClientTests
 
         writer.Flush();
         return stream.ToArray();
+    }
+
+    private static byte[] PadJoiningResult(int length, double torque, double angle, double depth)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        writer.Write((byte)0);
+        writer.Write(3);
+        WriteResultValue(writer, "final torque", torque);
+        WriteResultValue(writer, "final insertion depth", depth);
+        WriteResultValue(writer, "final angle", angle);
+        writer.Flush();
+        var padded = new byte[length];
+        var body = stream.ToArray();
+        Array.Copy(body, padded, body.Length);
+        return padded;
+    }
+
+    private static void WriteResultValue(BinaryWriter writer, string name, double value)
+    {
+        writer.Write((ushort)1);
+        writer.Write(value);
+        var utf8 = Encoding.UTF8.GetBytes(name);
+        writer.Write(utf8.Length);
+        writer.Write(utf8);
     }
 
     private static FakeOpcUaChannel SpinTree(double? torque, double? angle)

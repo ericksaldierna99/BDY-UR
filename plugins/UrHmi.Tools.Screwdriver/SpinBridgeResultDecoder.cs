@@ -628,14 +628,21 @@ public static class SpinBridgeResultDecoder
             Normalize(OpcValues.FieldKey(expected)).Replace(" ", "", StringComparison.Ordinal),
             StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// IJT JoiningResultDataType / ResultValueDataType binary: EncodingMask,
+    /// then MeasuredValue as a raw Double (no Variant tag) immediately before
+    /// the UA String Name. ComplexTypeSystem often leaves this as ByteString
+    /// (~7 KB with traces). Legacy leftover bytes used Variant Double 0x0B
+    /// after the UTF-8 name.
+    /// </summary>
     private static SpinBridgeMeasuredPair ExtractBinary(byte[] data)
     {
         double? torque = null;
         double? angle = null;
         double? depth = null;
-        foreach (var (name, index) in FindUtf8Names(data))
+        foreach (var (name, index, byteCount) in FindBinaryNames(data))
         {
-            if (!TryReadDoubleAfter(data, index + Encoding.UTF8.GetByteCount(name), out var number))
+            if (!TryReadMeasuredAroundName(data, index, byteCount, out var number))
             {
                 continue;
             }
@@ -650,31 +657,95 @@ public static class SpinBridgeResultDecoder
         return new SpinBridgeMeasuredPair(torque, angle, depth);
     }
 
-    private static IEnumerable<(string Name, int Index)> FindUtf8Names(byte[] data)
+    private static IEnumerable<(string Name, int Index, int ByteCount)> FindBinaryNames(byte[] data)
     {
+        var seen = new HashSet<int>();
         string[] names =
         [
             "final insertion depth",
             "Final Insertion Depth (mm)",
+            "FinalInsertionDepth",
             "final torque",
             "Final Torque (Nm)",
+            "FinalTorque",
             "final angle",
             "Final Angle (°)",
-            "Final Angle (deg)"
+            "Final Angle (deg)",
+            "FinalAngle"
         ];
 
         foreach (var name in names)
         {
             var needle = Encoding.UTF8.GetBytes(name);
-            var index = IndexOf(data, needle);
-            if (index >= 0)
+            var index = IndexOfIgnoreCase(data, needle);
+            if (index >= 0 && seen.Add(index))
             {
-                yield return (name, index);
+                yield return (name, index, needle.Length);
+            }
+        }
+
+        foreach (var hit in FindLengthPrefixedNames(data))
+        {
+            if (seen.Add(hit.Index))
+            {
+                yield return hit;
             }
         }
     }
 
-    private static int IndexOf(byte[] haystack, byte[] needle)
+    private static IEnumerable<(string Name, int Index, int ByteCount)> FindLengthPrefixedNames(byte[] data)
+    {
+        var end = data.Length - 8;
+        for (var i = 0; i <= end; i++)
+        {
+            var length = BitConverter.ToInt32(data, i);
+            if (length < 4 || length > 80 || i + 4 + length > data.Length)
+            {
+                continue;
+            }
+
+            if (!IsUtf8Name(data, i + 4, length))
+            {
+                continue;
+            }
+
+            var name = Encoding.UTF8.GetString(data, i + 4, length);
+            if (IsTorqueName(name) || IsAngleName(name) || IsDepthName(name))
+            {
+                yield return (name, i + 4, length);
+            }
+        }
+    }
+
+    private static bool TryReadMeasuredAroundName(byte[] data, int nameIndex, int nameBytes, out double number)
+    {
+        var after = nameIndex + nameBytes;
+        if (after < data.Length
+            && data[after] == 11
+            && TryDoubleAt(data, after + 1, out number))
+        {
+            return true;
+        }
+
+        if (nameIndex >= 4 && BitConverter.ToInt32(data, nameIndex - 4) == nameBytes)
+        {
+            if (TryDoubleAt(data, nameIndex - 12, out number))
+            {
+                return true;
+            }
+
+            if (nameIndex >= 13
+                && data[nameIndex - 5] is 1 or 2 or 3
+                && TryDoubleAt(data, nameIndex - 13, out number))
+            {
+                return true;
+            }
+        }
+
+        return TryReadDoubleAfter(data, after, out number);
+    }
+
+    private static int IndexOfIgnoreCase(byte[] haystack, byte[] needle)
     {
         if (needle.Length == 0 || haystack.Length < needle.Length)
         {
@@ -687,7 +758,7 @@ public static class SpinBridgeResultDecoder
             var matched = true;
             for (var j = 0; j < needle.Length; j++)
             {
-                if (haystack[i + j] != needle[j])
+                if (AsciiFold(haystack[i + j]) != AsciiFold(needle[j]))
                 {
                     matched = false;
                     break;
@@ -703,6 +774,31 @@ public static class SpinBridgeResultDecoder
         return -1;
     }
 
+    private static byte AsciiFold(byte value) =>
+        value is >= (byte)'A' and <= (byte)'Z' ? (byte)(value + 32) : value;
+
+    private static bool IsUtf8Name(byte[] data, int start, int length)
+    {
+        for (var i = 0; i < length; i++)
+        {
+            var b = data[start + i];
+            if (b < 0x20 && b is not (byte)'\t')
+            {
+                return false;
+            }
+        }
+
+        try
+        {
+            Encoding.UTF8.GetString(data, start, length);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     private static bool TryReadDoubleAfter(byte[] data, int start, out double number)
     {
         var limit = Math.Min(data.Length - 9, start + 96);
@@ -713,8 +809,7 @@ public static class SpinBridgeResultDecoder
                 continue;
             }
 
-            number = BitConverter.ToDouble(data, i + 1);
-            if (!double.IsNaN(number) && !double.IsInfinity(number) && Math.Abs(number) < 1_000_000)
+            if (TryDoubleAt(data, i + 1, out number))
             {
                 return true;
             }
@@ -722,6 +817,18 @@ public static class SpinBridgeResultDecoder
 
         number = 0;
         return false;
+    }
+
+    private static bool TryDoubleAt(byte[] data, int index, out double number)
+    {
+        number = 0;
+        if (index < 0 || index > data.Length - 8)
+        {
+            return false;
+        }
+
+        number = BitConverter.ToDouble(data, index);
+        return !double.IsNaN(number) && !double.IsInfinity(number) && Math.Abs(number) < 1_000_000;
     }
 
     private static void DescribeValue(object? value, List<string> parts, int depth)

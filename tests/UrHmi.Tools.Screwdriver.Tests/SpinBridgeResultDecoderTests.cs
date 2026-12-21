@@ -496,6 +496,54 @@ public sealed class SpinBridgeResultDecoderTests
     }
 
     [Fact]
+    public void JoiningResultDataType_binary_measured_value_before_name_is_decoded()
+    {
+        var latest = JoiningResultBinary(
+            ("final torque", 2.0039),
+            ("final insertion depth", 12.422),
+            ("final angle", 1410.10));
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(2.0039, pair.TorqueNm);
+        Assert.Equal(1410.10, pair.AngleDeg);
+        Assert.Equal(12.422, pair.DepthMm);
+        Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
+    }
+
+    [Fact]
+    public void JoiningResultDataType_7236_byte_LatestResult_is_decoded()
+    {
+        var latest = PadTo(JoiningResultBinary(
+            ("final torque", 5.40),
+            ("final insertion depth", 3.82),
+            ("final angle", 83.1)), 7236);
+
+        Assert.Equal(7236, latest.Length);
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(5.40, pair.TorqueNm);
+        Assert.Equal(83.1, pair.AngleDeg);
+        Assert.Equal(3.82, pair.DepthMm);
+        Assert.Null(SpinBridgeResultDecoder.DescribeFailure(latest, pair));
+    }
+
+    [Fact]
+    public void JoiningResultDataType_binary_names_are_matched_ignore_case()
+    {
+        var latest = JoiningResultBinary(
+            ("Final Torque", 1.82),
+            ("Final Insertion Depth", 4.12),
+            ("Final Angle", 720));
+
+        var pair = SpinBridgeResultDecoder.Decode(latestResult: latest);
+
+        Assert.Equal(1.82, pair.TorqueNm);
+        Assert.Equal(720, pair.AngleDeg);
+        Assert.Equal(4.12, pair.DepthMm);
+    }
+
+    [Fact]
     public void Failure_dump_names_result_content_bytes()
     {
         var latest = new Dictionary<string, object?>
@@ -528,6 +576,36 @@ public sealed class SpinBridgeResultDecoderTests
 
         writer.Flush();
         return stream.ToArray();
+    }
+
+    /// <summary>
+    /// OPC UA Binary JoiningResultDataType: 1-byte EncodingMask, OverallResultValues
+    /// array of ResultValueDataType (2-byte mask, MeasuredValue Double, Name String).
+    /// </summary>
+    private static byte[] JoiningResultBinary(params (string Name, double Value)[] rows)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        writer.Write((byte)0);
+        writer.Write(rows.Length);
+        foreach (var (name, value) in rows)
+        {
+            writer.Write((ushort)1);
+            writer.Write(value);
+            var utf8 = Encoding.UTF8.GetBytes(name);
+            writer.Write(utf8.Length);
+            writer.Write(utf8);
+        }
+
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    private static byte[] PadTo(byte[] body, int length)
+    {
+        var padded = new byte[length];
+        Array.Copy(body, padded, body.Length);
+        return padded;
     }
 
     private static Dictionary<string, object?> ResultEntry(
