@@ -17,6 +17,7 @@ public sealed class HmiConfigurationValidatorTests
 
         Assert.Empty(errors);
         Assert.Equal(HmiConfiguration.DefaultRobotIp, config.Robot.Ip);
+        Assert.False(config.Process.SkipJems);
     }
 
     [Fact]

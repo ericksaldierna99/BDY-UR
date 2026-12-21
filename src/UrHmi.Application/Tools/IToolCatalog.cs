@@ -16,5 +16,7 @@ public interface IToolCatalog
 
     IBarcodeTelemetry Barcode { get; }
 
+    IScrewingMeasurements Screwing { get; }
+
     IToolModule? FindEnabled(string id);
 }

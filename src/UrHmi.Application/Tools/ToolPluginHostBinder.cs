@@ -15,6 +15,7 @@ public sealed class ToolPluginHostBinder : IHostedService
         ArgumentNullException.ThrowIfNull(catalog);
 
         host.AttachTelemetry(catalog.Barcode, catalog.Tightening);
+        host.AttachScrewing(catalog.Screwing);
         foreach (var module in catalog.Enabled)
         {
             module.AttachHost(host);

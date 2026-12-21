@@ -36,7 +36,11 @@ public sealed record HmiConfiguration(
             SafeMode: safeMode);
 }
 
-public sealed record ProcessConfiguration(ScrewLimits ScrewLimits, int HomeSlot, HomePose Home)
+public sealed record ProcessConfiguration(
+    ScrewLimits ScrewLimits,
+    int HomeSlot,
+    HomePose Home,
+    bool SkipJems = false)
 {
     public const int DefaultHomeSlot = 1;
 

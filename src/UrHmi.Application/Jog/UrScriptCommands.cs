@@ -5,6 +5,13 @@ namespace UrHmi.Application.Jog;
 
 public static class UrScriptCommands
 {
+    /// <summary>
+    /// Absolute base-frame Z (meters) on Reset. Assigned to
+    /// <c>get_actual_tcp_pose()[2]</c> — TCP Z in the robot base, not tool-axis.
+    /// X, Y, Rx, Ry, Rz are left unchanged.
+    /// </summary>
+    public const double ResetClearanceBaseZMeters = 0.250;
+
     public static string MoveJ(JointPose joints, double acceleration = 1.0, double speed = 0.25)
     {
         ArgumentNullException.ThrowIfNull(joints);
@@ -35,6 +42,27 @@ public static class UrScriptCommands
         "start_freedrive()\n";
 
     public static string DisableFreedrive() => "end_freedrive_mode()\n";
+
+    /// <summary>
+    /// One program: set current TCP <b>base Z</b> to <paramref name="zMeters"/>
+    /// (X, Y, Rx, Ry, Rz unchanged), then run <paramref name="nextMove"/>.
+    /// Uses <c>get_actual_tcp_pose()</c>; not tool-axis <c>pose_trans</c>.
+    /// Combined so a second 30002 send cannot preempt the Z move.
+    /// </summary>
+    public static string SetBaseZThen(double zMeters, string nextMove)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(nextMove);
+        var z = zMeters.ToString("0.000", CultureInfo.InvariantCulture);
+        var move = nextMove.Trim();
+        return
+            "def reset_z_home():\n" +
+            "  pose = get_actual_tcp_pose()\n" +
+            $"  pose[2] = {z}\n" +
+            "  movel(pose, a=0.5, v=0.15)\n" +
+            $"  {move}\n" +
+            "end\n" +
+            "reset_z_home()\n";
+    }
 
     public static string FormatStored(SavedJogPose pose)
     {

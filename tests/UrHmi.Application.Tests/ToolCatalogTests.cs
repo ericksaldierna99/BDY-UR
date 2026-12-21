@@ -66,6 +66,7 @@ public sealed class ToolCatalogTests
         Assert.Equal(1, tool.ActivateCalls);
         Assert.Same(NullTighteningTelemetry.Instance, catalog.Tightening);
         Assert.Same(NullBarcodeTelemetry.Instance, catalog.Barcode);
+        Assert.Same(NullScrewingMeasurements.Instance, catalog.Screwing);
     }
 
     [Fact]
@@ -91,6 +92,19 @@ public sealed class ToolCatalogTests
         Assert.Same(tool, catalog.Barcode);
         Assert.Equal(1, tool.ActivateCalls);
         Assert.Same(NullTighteningTelemetry.Instance, catalog.Tightening);
+        Assert.Same(NullScrewingMeasurements.Instance, catalog.Screwing);
+    }
+
+    [Fact]
+    public void Enabled_screwing_module_is_exposed_without_naming_the_plugin()
+    {
+        var tool = new FakeScrewing("cell-log");
+        var catalog = new ToolCatalog(
+            [tool],
+            new ToolsConfiguration("cell-log", ["cell-log"]));
+
+        Assert.Same(tool, catalog.Screwing);
+        Assert.Equal(1, tool.ActivateCalls);
     }
 
     [Fact]
@@ -183,6 +197,29 @@ public sealed class ToolCatalogTests
         }
 
         public Task TriggerAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public object CreateViewModel(IToolHost host) => new object();
+
+        public void Activate() => ActivateCalls++;
+    }
+
+    private sealed class FakeScrewing : IToolModule, IScrewingMeasurements
+    {
+        public FakeScrewing(string id) => Id = id;
+
+        public string Id { get; }
+
+        public string DisplayName => Id;
+
+        public IReadOnlyList<string> RequiredPlcTags => [];
+
+        public int ActivateCalls { get; private set; }
+
+        public IReadOnlyList<(double TorqueNm, double AngleDeg)> ReadTorqueAndAngle(string serialNumber)
+        {
+            _ = serialNumber;
+            return [];
+        }
 
         public object CreateViewModel(IToolHost host) => new object();
 

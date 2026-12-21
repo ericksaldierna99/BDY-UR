@@ -23,7 +23,7 @@ public interface IBarcodeTelemetry
 
     /// <summary>
     /// Acquire a code. Framing stays in the plugin; core only requests a scan
-    /// (manual Tools Trigger or a <c>process.bolt</c> 0→1 edge).
+    /// (manual Tools Trigger or plugin-owned <c>scanner.trigger</c> / HMI_TriggerScanner).
     /// </summary>
     Task TriggerAsync(CancellationToken cancellationToken = default);
 }

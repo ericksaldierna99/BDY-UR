@@ -38,13 +38,50 @@ public sealed class JsonFileConfigStoreTests
             Assert.Contains(
                 loaded.Plc.TagMap.Reads,
                 tag => tag.Key == "process.bolt" && tag.CipTag == "HMI_BOLT_TRACKER" && tag.DataType == "DINT");
+            Assert.Contains(
+                loaded.Plc.TagMap.Reads,
+                tag => tag.Key == "scanner.trigger" && tag.CipTag == "HMI_TriggerScanner" && tag.DataType == "BOOL");
+            Assert.Contains(
+                loaded.Plc.TagMap.Writes,
+                tag => tag.Key == "scanner.unitReady" && tag.CipTag == "HMI_UnitReady" && tag.DataType == "BOOL" && tag.PulseMs == 3000);
+            Assert.Contains(
+                loaded.Plc.TagMap.Writes,
+                tag => tag.Key == "scanner.unitNotReady" && tag.CipTag == "HMI_UnitNotReady" && tag.DataType == "BOOL" && tag.PulseMs == 200);
             Assert.Equal(0, loaded.Process.ScrewLimits.TorqueNmMin);
             Assert.Equal(10, loaded.Process.ScrewLimits.TorqueNmMax);
+            Assert.False(loaded.Process.SkipJems);
             Assert.Contains(loaded.Plc.TagMap.Writes, tag => tag.Key == "button.start");
             Assert.False(loaded.SafeMode);
 
             var json = await File.ReadAllTextAsync(path);
             Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Skip_jems_round_trips_and_defaults_off()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"urhmi-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new JsonFileConfigStore(path, NullLogger<JsonFileConfigStore>.Instance);
+            var original = HmiConfiguration.CreateDefault() with
+            {
+                Process = HmiConfiguration.CreateDefault().Process with { SkipJems = true }
+            };
+
+            await store.SaveAsync(original);
+            var loaded = await store.LoadAsync();
+
+            Assert.True(loaded.Process.SkipJems);
+            Assert.Contains("\"skipJems\": true", await File.ReadAllTextAsync(path), StringComparison.Ordinal);
         }
         finally
         {

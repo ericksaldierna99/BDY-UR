@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using UrHmi.Domain.Process;
 
 namespace UrHmi.Tools.Jems;
 
@@ -10,7 +11,8 @@ namespace UrHmi.Tools.Jems;
 /// Get info: GET with Cookie UserToken=&lt;parsed field from Sign In body&gt;.
 /// Start Wip: POST with the same UserToken cookie and JSON body. No Basic Auth.
 /// Auto Assemble Wip: POST with the same UserToken cookie and no request body. No Basic Auth.
-/// Complete Wip: POST with the same UserToken cookie and JSON body {"wipId":...}. No Basic Auth.
+/// Complete Wip: POST with the same UserToken cookie and JSON body
+/// (wipId, isSingleWipMode, Screw_N_Torque/Angle measurements). No Basic Auth.
 /// UseCookies is false so HttpClient does not strip that header. CookieContainer.Add is not used.
 /// TLS uses the default validator. Tests inject <see cref="HttpMessageHandler"/>; production does not skip certificates.
 /// </summary>
@@ -167,6 +169,8 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
         string completeWipUrl,
         string wipId,
         string userToken,
+        IReadOnlyList<(double TorqueNm, double AngleDeg)>? screws = null,
+        ScrewLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
         var cookieValue = ParseUserTokenValue(userToken);
@@ -187,7 +191,7 @@ public sealed class HttpJemsAuthClient : IJemsAuthClient, IDisposable
         request.Headers.Remove("Cookie");
         request.Headers.TryAddWithoutValidation("Cookie", FormatUserTokenCookie(userToken));
         request.Content = new StringContent(
-            JemsConfiguration.BuildCompleteWipBody(wipId),
+            JemsConfiguration.BuildCompleteWipBody(wipId, screws, limits),
             Encoding.UTF8,
             "application/json");
 

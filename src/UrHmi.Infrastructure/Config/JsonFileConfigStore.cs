@@ -312,18 +312,22 @@ public sealed class JsonFileConfigStore : IConfigStore
         public int HomeSlot { get; init; } = ProcessConfiguration.DefaultHomeSlot;
         public HomeJson Home { get; init; } = new();
 
+        public bool SkipJems { get; init; }
+
         public ProcessConfiguration ToDomain() =>
             new(
                 ScrewLimits.ToDomain(),
                 HomeSlot <= 0 ? ProcessConfiguration.DefaultHomeSlot : HomeSlot,
-                (Home ?? new HomeJson()).ToDomain());
+                (Home ?? new HomeJson()).ToDomain(),
+                SkipJems);
 
         public static ProcessJson FromDomain(ProcessConfiguration process) =>
             new()
             {
                 ScrewLimits = ScrewLimitsJson.FromDomain(process.ScrewLimits),
                 HomeSlot = process.HomeSlot,
-                Home = HomeJson.FromDomain(process.Home)
+                Home = HomeJson.FromDomain(process.Home),
+                SkipJems = process.SkipJems
             };
     }
 

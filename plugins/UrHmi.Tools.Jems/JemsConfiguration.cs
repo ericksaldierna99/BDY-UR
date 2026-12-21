@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using UrHmi.Domain.Process;
 
 namespace UrHmi.Tools.Jems;
 
@@ -249,19 +250,66 @@ public sealed record JemsConfiguration(
     }
 
     /// <summary>
-    /// {"wipId":&lt;number if digits, else string&gt;}. Do not log. Do not add resourceName.
+    /// Complete Wip JSON: wipId, isSingleWipMode true, then Screw_N_Torque and
+    /// Screw_N_Angle for 1–17. measurementData is the saved value as a string.
+    /// Limits are Settings strings. No depth. No resourceName. Do not log.
     /// </summary>
-    public static string BuildCompleteWipBody(string wipId)
+    public static string BuildCompleteWipBody(
+        string wipId,
+        IReadOnlyList<(double TorqueNm, double AngleDeg)>? screws = null,
+        ScrewLimits? limits = null)
     {
+        var window = limits ?? ScrewLimits.CreateDefault();
+        var torqueLow = FormatTorque(window.TorqueNmMin);
+        var torqueHigh = FormatTorque(window.TorqueNmMax);
+        var angleLow = FormatAngleLimit(window.AngleDegMin);
+        var angleHigh = FormatAngleLimit(window.AngleDegMax);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {
             writer.WriteStartObject();
             WriteWipId(writer, wipId);
+            writer.WriteBoolean("isSingleWipMode", true);
+            writer.WritePropertyName("measurements");
+            writer.WriteStartArray();
+            for (var i = 0; i < ScrewOverlayLayout.Count; i++)
+            {
+                var (torque, angle) = i < (screws?.Count ?? 0) ? screws![i] : (0d, 0d);
+                var n = i + 1;
+                WriteMeasurement(writer, $"Screw_{n}_Torque", FormatTorque(torque), torqueLow, torqueHigh);
+                WriteMeasurement(writer, $"Screw_{n}_Angle", FormatAngle(angle), angleLow, angleHigh);
+            }
+
+            writer.WriteEndArray();
             writer.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    internal static string FormatTorque(double newtonMetres) =>
+        newtonMetres.ToString("0.00", CultureInfo.InvariantCulture);
+
+    internal static string FormatAngle(double degrees) =>
+        degrees.ToString("0.##", CultureInfo.InvariantCulture);
+
+    internal static string FormatAngleLimit(double degrees) =>
+        degrees.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private static void WriteMeasurement(
+        Utf8JsonWriter writer,
+        string label,
+        string data,
+        string lowerLimit,
+        string upperLimit)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("measurementLabel", label);
+        writer.WriteString("measurementData", data);
+        writer.WriteBoolean("failOnLimits", true);
+        writer.WriteString("lowerLimit", lowerLimit);
+        writer.WriteString("upperLimit", upperLimit);
+        writer.WriteEndObject();
     }
 
     private static void WriteWipId(Utf8JsonWriter writer, string wipId)

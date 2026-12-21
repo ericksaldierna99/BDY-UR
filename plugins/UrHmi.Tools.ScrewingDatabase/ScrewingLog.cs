@@ -1,3 +1,5 @@
+using UrHmi.Domain.Process;
+
 namespace UrHmi.Tools.ScrewingDatabase;
 
 /// <summary>
@@ -55,6 +57,35 @@ public sealed class ScrewingLog
         }
 
         return row;
+    }
+
+    public IReadOnlyList<(double TorqueNm, double AngleDeg)> ReadTorqueAndAngle(string serialNumber)
+    {
+        var key = (serialNumber ?? string.Empty).Trim();
+        var values = new (double TorqueNm, double AngleDeg)[ScrewOverlayLayout.Count];
+        if (key.Length == 0)
+        {
+            return values;
+        }
+
+        ScrewingRowViewModel? row;
+        lock (_gate)
+        {
+            _bySerial.TryGetValue(key, out row);
+        }
+
+        if (row is null)
+        {
+            return values;
+        }
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            var cell = row.Screws[i];
+            values[i] = (cell.TorqueNm ?? 0, cell.AngleDeg ?? 0);
+        }
+
+        return values;
     }
 
     public ScrewingRowViewModel RecordScrew(

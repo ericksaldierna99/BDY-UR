@@ -1,3 +1,5 @@
+using UrHmi.Domain.Process;
+
 namespace UrHmi.Tools.Jems;
 
 public interface IJemsAuthClient
@@ -41,12 +43,14 @@ public interface IJemsAuthClient
 
     /// <summary>
     /// POST completeWipUrl with {WipId} substituted. Cookie UserToken like Get info. No HTTP Basic Auth.
-    /// Body is {"wipId":&lt;digits as number else string&gt;}.
+    /// Body is wipId, isSingleWipMode true, and Screw_N_Torque / Screw_N_Angle for 1–17.
     /// </summary>
     Task<JemsHttpResult> CompleteWipAsync(
         string completeWipUrl,
         string wipId,
         string userToken,
+        IReadOnlyList<(double TorqueNm, double AngleDeg)>? screws = null,
+        ScrewLimits? limits = null,
         CancellationToken cancellationToken = default);
 }
 

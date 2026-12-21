@@ -26,6 +26,8 @@ public sealed class CoreIsolationTests
             Path.Combine(root, "plugins", "UrHmi.Tools.ScrewingDatabase.Ui", "Views", "ScrewingDatabasePluginView.xaml.cs"));
         var cell = File.ReadAllText(
             Path.Combine(root, "plugins", "UrHmi.Tools.ScrewingDatabase", "ScrewCellViewModel.cs"));
+        var recorder = File.ReadAllText(
+            Path.Combine(root, "plugins", "UrHmi.Tools.ScrewingDatabase", "ScrewingCycleRecorder.cs"));
         var hmiJson = File.ReadAllText(Path.Combine(root, "src", "UrHmi.App", "hmi.json"));
         var domainConfig = File.ReadAllText(Path.Combine(root, "src", "UrHmi.Domain", "Configuration", "HmiConfiguration.cs"));
 
@@ -42,6 +44,11 @@ public sealed class CoreIsolationTests
         Assert.Contains(" Nm", cell, StringComparison.Ordinal);
         Assert.Contains(" °", cell, StringComparison.Ordinal);
         Assert.Contains(" mm", cell, StringComparison.Ordinal);
+        Assert.Contains("ScrewOverlayGpbo.SuccessActive", recorder, StringComparison.Ordinal);
+        Assert.Contains("ScrewOverlayGpbo.FailedActive", recorder, StringComparison.Ordinal);
+        Assert.Contains("StopStationAsync", recorder, StringComparison.Ordinal);
+        Assert.Contains("FailedZeros", recorder, StringComparison.Ordinal);
+        Assert.DoesNotContain("DashboardViewModel", recorder, StringComparison.Ordinal);
         Assert.Contains("\"screwing-database\"", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("ScrewingDatabase", domainConfig, StringComparison.Ordinal);
         foreach (var file in Directory.GetFiles(

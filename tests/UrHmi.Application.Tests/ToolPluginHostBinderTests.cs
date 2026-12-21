@@ -23,6 +23,7 @@ public sealed class ToolPluginHostBinderTests
 
         Assert.Same(catalog.Barcode, host.Barcode);
         Assert.Same(catalog.Tightening, host.Tightening);
+        Assert.Same(catalog.Screwing, host.Screwing);
         Assert.Equal(1, tool.AttachCalls);
         Assert.Same(host, tool.AttachedHost);
     }
@@ -66,6 +67,8 @@ public sealed class ToolPluginHostBinderTests
 
         public ITighteningTelemetry? Tightening { get; private set; }
 
+        public IScrewingMeasurements? Screwing { get; private set; }
+
         public Task<WriteResult> WritePlcAsync(
             PlcWriteRequest request,
             CancellationToken cancellationToken = default) =>
@@ -76,6 +79,8 @@ public sealed class ToolPluginHostBinderTests
             Barcode = barcode;
             Tightening = tightening;
         }
+
+        public void AttachScrewing(IScrewingMeasurements measurements) => Screwing = measurements;
     }
 
     private sealed class NullAlarms : IAlarmSink

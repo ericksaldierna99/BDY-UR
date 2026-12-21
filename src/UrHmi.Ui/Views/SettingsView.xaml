@@ -31,6 +31,18 @@
         </Border>
         <Border Style="{DynamicResource DeviceCardStyle}">
           <StackPanel>
+            <TextBlock Style="{DynamicResource DeviceCardTitleStyle}" Text="JEMS" />
+            <CheckBox Style="{DynamicResource SettingCheckBoxStyle}"
+                      Content="Skip JEMS"
+                      IsChecked="{Binding SkipJems}" />
+            <TextBlock Style="{DynamicResource BodyTextStyle}"
+                       Foreground="{DynamicResource Brush.Fault}"
+                       TextWrapping="Wrap"
+                       Text="{Binding SkipJemsError}" />
+          </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource DeviceCardStyle}">
+          <StackPanel>
             <TextBlock Style="{DynamicResource DeviceCardTitleStyle}" Text="Robot" />
             <TextBlock Style="{DynamicResource SettingLabelStyle}" Text="IP" />
             <TextBox Style="{DynamicResource SettingFieldStyle}" Text="{Binding RobotIp, Mode=OneWay}" />

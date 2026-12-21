@@ -3,7 +3,7 @@ using UrHmi.Tools.Abstractions;
 
 namespace UrHmi.Tools.ScrewingDatabase;
 
-public sealed class ScrewingDatabaseToolModule : IToolModule
+public sealed class ScrewingDatabaseToolModule : IToolModule, IScrewingMeasurements
 {
     public const string ModuleId = "screwing-database";
     public const string DisplayNameValue = "Screwing Database";
@@ -27,6 +27,9 @@ public sealed class ScrewingDatabaseToolModule : IToolModule
     public bool ShowInToolManagement => false;
 
     internal ScrewingLog Log => _log;
+
+    public IReadOnlyList<(double TorqueNm, double AngleDeg)> ReadTorqueAndAngle(string serialNumber) =>
+        _log.ReadTorqueAndAngle(serialNumber);
 
     public void AttachHost(IToolHost host) => EnsureRecorder(host);
 

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Opc.Ua;
 using Opc.Ua.Client;
 using Opc.Ua.Client.ComplexTypes;
@@ -91,6 +92,7 @@ public sealed class OpcUaChannel : IOpcUaChannel
                     cancellationToken)
                 .ConfigureAwait(false);
 
+            OpcValues.SetMessageContextFromSession(_session);
             await LoadComplexTypesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (UriFormatException ex)
@@ -251,6 +253,103 @@ public sealed class OpcUaChannel : IOpcUaChannel
 
     private NodeId ParseNodeId(string nodeId) => OpcNodeIds.Resolve(nodeId, RequireSession().NamespaceUris);
 
+    private static object? NotificationPayload(IEncodeable? notification)
+    {
+        if (notification is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var value = notification.GetType()
+                .GetProperty("Value")
+                ?.GetValue(notification);
+            if (value is DataValue or Variant or ExtensionObject or IStructure)
+            {
+                return value;
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return notification;
+    }
+
+    private async Task LoadJoiningNamespacesAsync(CancellationToken cancellationToken)
+    {
+        if (_complexTypes is null)
+        {
+            return;
+        }
+
+        string[] namespaces =
+        [
+            SpinBridgeNodes.IjtBaseNamespaceUri,
+            SpinBridgeNodes.MachineryResultNamespaceUri,
+            SpinBridgeNodes.NamespaceUri
+        ];
+
+        foreach (var name in new[] { "LoadNamespaceAsync", "LoadNamespace" })
+        {
+            var method = _complexTypes.GetType().GetMethod(name);
+            if (method is null)
+            {
+                continue;
+            }
+
+            foreach (var ns in namespaces)
+            {
+                try
+                {
+                    var result = method.Invoke(
+                        _complexTypes,
+                        BoundArguments(method, ns, cancellationToken));
+                    if (result is Task task)
+                    {
+                        await task.ConfigureAwait(false);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            return;
+        }
+    }
+
+    private static object?[] BoundArguments(MethodInfo method, string ns, CancellationToken cancellationToken)
+    {
+        var parameters = method.GetParameters();
+        var args = new object?[parameters.Length];
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var type = parameters[i].ParameterType;
+            if (type == typeof(string))
+            {
+                args[i] = ns;
+            }
+            else if (type == typeof(bool))
+            {
+                args[i] = parameters[i].Name?.Contains("throw", StringComparison.OrdinalIgnoreCase) == true
+                    ? false
+                    : true;
+            }
+            else if (type == typeof(CancellationToken))
+            {
+                args[i] = cancellationToken;
+            }
+            else if (parameters[i].HasDefaultValue)
+            {
+                args[i] = parameters[i].DefaultValue;
+            }
+        }
+
+        return args;
+    }
+
     private async Task LoadComplexTypesAsync(CancellationToken cancellationToken)
     {
         if (_session is null)
@@ -262,12 +361,13 @@ public sealed class OpcUaChannel : IOpcUaChannel
         {
             _complexTypes = ComplexTypeSystemClientExtensions.Create(_session, _telemetry);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
             await _complexTypes.LoadAsync(
                     onlyEnumTypes: false,
                     throwOnError: false,
                     timeout.Token)
                 .ConfigureAwait(false);
+            await LoadJoiningNamespacesAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -434,7 +534,7 @@ public sealed class OpcUaChannel : IOpcUaChannel
     {
         try
         {
-            _onDataChange?.Invoke(OpcValues.Unwrap(args.NotificationValue));
+            _onDataChange?.Invoke(OpcValues.Unwrap(NotificationPayload(args.NotificationValue)));
         }
         catch (Exception)
         {
@@ -517,6 +617,7 @@ public sealed class OpcUaChannel : IOpcUaChannel
 
         var session = _session;
         _session = null;
+        OpcValues.SetMessageContext(null);
         var types = _complexTypes;
         _complexTypes = null;
         if (session is null)

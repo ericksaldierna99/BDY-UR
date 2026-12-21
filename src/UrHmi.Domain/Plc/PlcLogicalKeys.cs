@@ -14,4 +14,8 @@ public static class PlcLogicalKeys
     public const string ProcessReady = "process.ready";
     public const string ProcessTracker = "process.tracker";
     public const string ProcessBolt = "process.bolt";
+
+    public const string ScannerTrigger = "scanner.trigger";
+    public const string ScannerUnitReady = "scanner.unitReady";
+    public const string ScannerUnitNotReady = "scanner.unitNotReady";
 }

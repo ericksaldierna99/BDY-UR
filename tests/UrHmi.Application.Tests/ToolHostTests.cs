@@ -1,10 +1,13 @@
 using UrHmi.Application.Authorization;
+using UrHmi.Application.Jog;
 using UrHmi.Application.Telemetry;
 using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Alarms;
+using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
+using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 
 namespace UrHmi.Application.Tests;
@@ -65,11 +68,79 @@ public sealed class ToolHostTests
 
         Assert.Null(host.Barcode);
         Assert.Null(host.Tightening);
+        Assert.Null(host.Screwing);
 
         host.AttachTelemetry(NullBarcodeTelemetry.Instance, NullTighteningTelemetry.Instance);
+        host.AttachScrewing(NullScrewingMeasurements.Instance);
 
         Assert.Same(NullBarcodeTelemetry.Instance, host.Barcode);
         Assert.Same(NullTighteningTelemetry.Instance, host.Tightening);
+        Assert.Same(NullScrewingMeasurements.Instance, host.Screwing);
+        Assert.Equal(ScrewLimits.CreateDefault(), host.ScrewLimits);
+        Assert.False(host.SkipJems);
+    }
+
+    [Fact]
+    public void Skip_jems_comes_from_process_configuration()
+    {
+        var host = new ToolHost(
+            new StubPlcTelemetry(),
+            new StubRobotTelemetry(),
+            new StubAlarms(),
+            new RecordingPlcChannel(),
+            new AllowAuthorization(),
+            configuration: HmiConfiguration.CreateDefault() with
+            {
+                Process = HmiConfiguration.CreateDefault().Process with { SkipJems = true }
+            });
+
+        Assert.True(host.SkipJems);
+        host.SkipJems = false;
+        Assert.False(host.SkipJems);
+    }
+
+    [Fact]
+    public async Task Stop_station_pulses_button_stop_and_halts_the_ur_program()
+    {
+        var channel = new RecordingPlcChannel
+        {
+            Result = new WriteResult(WriteOutcome.Accepted, "stop", "ok")
+        };
+        var jog = new RecordingJog();
+        var host = new ToolHost(
+            new StubPlcTelemetry(),
+            new StubRobotTelemetry(),
+            new StubAlarms(),
+            channel,
+            new AllowAuthorization(),
+            jog);
+
+        await host.StopStationAsync();
+
+        var write = Assert.Single(channel.Writes);
+        Assert.Equal(true, write.Tags[PlcLogicalKeys.ButtonStop]);
+        Assert.Equal(1, jog.StopProgramCalls);
+    }
+
+    [Fact]
+    public async Task Stop_station_blocks_start_until_reset()
+    {
+        var interlock = new StationStartInterlock();
+        var host = new ToolHost(
+            new StubPlcTelemetry(),
+            new StubRobotTelemetry(),
+            new StubAlarms(),
+            new RecordingPlcChannel { Result = new WriteResult(WriteOutcome.Accepted, "stop", "ok") },
+            new AllowAuthorization(),
+            new RecordingJog(),
+            interlock);
+
+        Assert.False(interlock.IsStartBlocked);
+        await host.StopStationAsync();
+        Assert.True(interlock.IsStartBlocked);
+
+        interlock.ReleaseAfterReset();
+        Assert.False(interlock.IsStartBlocked);
     }
 
     private sealed class AllowAuthorization : IAuthorizationService
@@ -158,5 +229,56 @@ public sealed class ToolHostTests
         public void Dispose()
         {
         }
+    }
+
+    private sealed class RecordingJog : IRobotJogService
+    {
+        public int StopProgramCalls { get; private set; }
+
+        public IReadOnlyList<SavedJogPose> Slots { get; } = SavedJogPose.EmptySlots();
+
+        public bool IsFreedriveActive => false;
+
+        public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<JogResult> SaveCurrentAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> GoToAsync(int slot, RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> InitializeAsync(
+            RobotSnapshot snapshot,
+            Action<string>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> StopProgramAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default)
+        {
+            StopProgramCalls++;
+            return Task.FromResult(JogResult.Ok("Stopped"));
+        }
+
+        public Task<JogResult> GoHomeAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> SetBaseZThenGoHomeAsync(
+            RobotSnapshot snapshot,
+            Func<RobotSnapshot> live,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EnableFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public Task<JogResult> EndFreedriveAsync(RobotSnapshot snapshot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
+
+        public void StopFreedrive()
+        {
+        }
+
+        public Task<JogResult> DeleteAsync(int slot, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JogResult.Ok("unused"));
     }
 }

@@ -38,11 +38,19 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("TcpClient", dashboard, StringComparison.Ordinal);
         Assert.DoesNotContain("System.IO.Ports", csproj, StringComparison.Ordinal);
         Assert.DoesNotContain("NativeTrigger", dashboard, StringComparison.Ordinal);
-        var boltScan = File.ReadAllText(
-            Path.Combine(root, "src", "UrHmi.Application", "Process", "ProcessBoltBarcodeScanService.cs"));
-        Assert.DoesNotContain("TRIGGER ON", boltScan, StringComparison.Ordinal);
-        Assert.DoesNotContain("TcpClient", boltScan, StringComparison.Ordinal);
-        Assert.Contains("process.bolt", boltScan, StringComparison.Ordinal);
+        Assert.Contains("HMI_TriggerScanner", hmiJson, StringComparison.Ordinal);
+        Assert.Contains("\"key\": \"scanner.trigger\"", hmiJson, StringComparison.Ordinal);
+        Assert.False(
+            File.Exists(Path.Combine(root, "src", "UrHmi.Application", "Process", "ProcessBoltBarcodeScanService.cs")));
+        var trigger = File.ReadAllText(
+            Path.Combine(root, "plugins", "UrHmi.Tools.DataMan", "DataManScannerTrigger.cs"));
+        Assert.Contains("HMI_TriggerScanner", trigger, StringComparison.Ordinal);
+        Assert.Contains("TriggerAsync", trigger, StringComparison.Ordinal);
+        Assert.DoesNotContain("HMI_BOLT_TRACKER", trigger, StringComparison.Ordinal);
+        Assert.DoesNotContain("TRIGGER ON", trigger, StringComparison.Ordinal);
+        var registration = File.ReadAllText(
+            Path.Combine(root, "src", "UrHmi.App", "Composition", "ServiceRegistration.cs"));
+        Assert.DoesNotContain("ProcessBoltBarcodeScanService", registration, StringComparison.Ordinal);
     }
 
     [Fact]

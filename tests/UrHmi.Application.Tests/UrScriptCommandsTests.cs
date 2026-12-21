@@ -39,6 +39,25 @@ public sealed class UrScriptCommandsTests
     }
 
     [Fact]
+    public void SetBaseZThen_assigns_absolute_base_z_then_home()
+    {
+        var home = UrScriptCommands.MoveJ(new JointPose(0.1, -0.2, 0.3, -0.4, 1.570796, 0));
+
+        var script = UrScriptCommands.SetBaseZThen(UrScriptCommands.ResetClearanceBaseZMeters, home);
+
+        Assert.Equal(0.250, UrScriptCommands.ResetClearanceBaseZMeters);
+        Assert.Contains("get_actual_tcp_pose()", script, StringComparison.Ordinal);
+        Assert.Contains("pose[2] = 0.250", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("pose[2] = pose[2] +", script, StringComparison.Ordinal);
+        Assert.Contains("movel(pose, a=0.5, v=0.15)", script, StringComparison.Ordinal);
+        Assert.Contains("movej([0.1, -0.2, 0.3, -0.4, 1.570796, 0], a=1, v=0.25)", script, StringComparison.Ordinal);
+        Assert.Contains("reset_z_home()", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("pose_trans", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("pose[0]", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("pose[1]", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DisableFreedrive_is_end_freedrive_mode()
     {
         Assert.Equal("end_freedrive_mode()\n", UrScriptCommands.DisableFreedrive());

@@ -61,4 +61,20 @@ public sealed class ScrewingLogTests
         });
         Assert.NotEqual(row.Screws[0].TorqueText, row.Screws[1].TorqueText);
     }
+
+    [Fact]
+    public void ReadTorqueAndAngle_returns_saved_cells_and_zeros_for_the_rest()
+    {
+        var log = new ScrewingLog();
+        log.RecordScrew("SN-1", 1, 5.4, 83.1, 3.82);
+        log.RecordScrew("SN-1", 17, 4.68, 217.2, 13.74);
+
+        var values = log.ReadTorqueAndAngle("SN-1");
+
+        Assert.Equal(17, values.Count);
+        Assert.Equal((5.4, 83.1), values[0]);
+        Assert.Equal((0d, 0d), values[1]);
+        Assert.Equal((4.68, 217.2), values[16]);
+        Assert.All(log.ReadTorqueAndAngle("missing"), pair => Assert.Equal((0d, 0d), pair));
+    }
 }

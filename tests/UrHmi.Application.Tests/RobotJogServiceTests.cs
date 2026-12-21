@@ -235,6 +235,63 @@ public sealed class RobotJogServiceTests
     }
 
     [Fact]
+    public async Task Set_base_z_then_home_waits_for_rtde_joints()
+    {
+        var home = new JointPose(0.1, -1.5, 1.5, -1.5, -1.5, 0);
+        var sut = CreateSut(
+            out var urScript,
+            out _,
+            out _,
+            configuration: HmiConfiguration.CreateDefault() with
+            {
+                Process = HmiConfiguration.CreateDefault().Process with
+                {
+                    Home = new HomePose(home, null)
+                }
+            });
+
+        var result = await sut.SetBaseZThenGoHomeAsync(
+            Snapshot(LinkState.Connected, LinkState.Connected),
+            () => Snapshot(LinkState.Connected, LinkState.Connected, joints: home));
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("RTDE", result.Message, StringComparison.Ordinal);
+        Assert.Single(urScript.Sent);
+        var script = urScript.Sent[0];
+        Assert.Contains("get_actual_tcp_pose()", script, StringComparison.Ordinal);
+        Assert.Contains("pose[2] = 0.250", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("pose[2] = pose[2] +", script, StringComparison.Ordinal);
+        Assert.Contains("movej(", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("pose_trans", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Set_base_z_then_home_fails_when_rtde_never_matches()
+    {
+        var home = new JointPose(0.1, -1.5, 1.5, -1.5, -1.5, 0);
+        var sut = CreateSut(
+            out var urScript,
+            out _,
+            out _,
+            configuration: HmiConfiguration.CreateDefault() with
+            {
+                Process = HmiConfiguration.CreateDefault().Process with
+                {
+                    Home = new HomePose(home, null)
+                }
+            });
+        sut.HomeArrivalTimeout = TimeSpan.FromMilliseconds(30);
+
+        var result = await sut.SetBaseZThenGoHomeAsync(
+            Snapshot(LinkState.Connected, LinkState.Connected),
+            () => Snapshot(LinkState.Connected, LinkState.Connected, joints: LiveJoints()));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("RTDE", result.Message, StringComparison.Ordinal);
+        Assert.Single(urScript.Sent);
+    }
+
+    [Fact]
     public async Task Go_home_fails_when_no_pose_is_configured()
     {
         var sut = CreateSut(out var urScript, out _, out _);

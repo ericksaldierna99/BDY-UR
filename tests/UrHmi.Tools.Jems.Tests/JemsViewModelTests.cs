@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using UrHmi.Domain.Process;
+using UrHmi.Tools.Abstractions;
 using UrHmi.Tools.Jems;
 
 namespace UrHmi.Tools.Jems.Tests;
@@ -780,8 +782,47 @@ public sealed class JemsViewModelTests
             Assert.Equal(JemsConfiguration.DefaultCompleteWipUrl, auth.LastCompleteWipUrl);
             Assert.Equal("7249423", auth.LastCompleteWipId);
             Assert.Equal("token-body", auth.LastCompleteWipUserToken);
+            Assert.Equal(ScrewLimits.CreateDefault(), auth.LastCompleteLimits);
             Assert.Equal(0, auth.StartWipCalls);
             Assert.Equal(0, auth.AutoAssembleWipCalls);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteWip_sends_screwing_torque_angle_for_the_get_info_serial()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var directory = Path.Combine(Path.GetTempPath(), "urhmi-jems-vm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var auth = new RecordingAuthClient(
+                signIn: new JemsHttpResult(200, "token-body"),
+                completeWip: new JemsHttpResult(200, """{"completed":true}"""));
+            var screws = new (double TorqueNm, double AngleDeg)[17];
+            screws[0] = (5.40, 83.1);
+            screws[16] = (4.68, 217.2);
+            var host = new FakeHost { Screwing = new StubScrewing("S40726-07A08C4D2-F1", screws) };
+            using var sut = new JemsViewModel(
+                host,
+                JemsConfiguration.CreateDefault(),
+                auth,
+                directory);
+
+            await sut.LogInCommand.ExecuteAsync(null);
+            sut.TestSn = "S40726-07A08C4D2-F1";
+            sut.WipId = "7249423";
+            await sut.CompleteWipCommand.ExecuteAsync(null);
+
+            Assert.Equal(1, auth.CompleteWipCalls);
+            Assert.Equal(screws, auth.LastCompleteScrews);
+            Assert.Equal(ScrewLimits.CreateDefault(), auth.LastCompleteLimits);
         }
         finally
         {
@@ -1065,7 +1106,11 @@ public sealed class JemsViewModelTests
         Assert.Equal(JemsViewModel.FailedPopup, JemsViewModel.ClassifyGetInfoPopup(true, "SN", """{"wip":true}""", route));
         Assert.Equal("Unit ready to be processed in this station", JemsViewModel.ReadyPopup);
         Assert.Equal("Unit not ready for this station", JemsViewModel.NotReadyPopup);
+        Assert.Equal("Unit Not Ready for this station", JemsViewModel.StationNotReadyPopup);
         Assert.Equal("Failed at getting Information", JemsViewModel.FailedPopup);
+        Assert.Equal("Scan timed out.", JemsViewModel.ScanTimeoutPopup);
+        Assert.Equal("Get info timed out.", JemsViewModel.GetInfoTimeoutPopup);
+        Assert.Equal("RouteStep timed out.", JemsViewModel.RouteStepTimeoutPopup);
     }
 
     [Fact]
@@ -1172,9 +1217,17 @@ public sealed class JemsViewModelTests
 
 internal sealed class RecordingPrompt : IJemsPrompt
 {
+    private readonly TaskCompletionSource<bool> _shown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public List<string> Messages { get; } = [];
 
-    public void Show(string message) => Messages.Add(message);
+    public void Show(string message)
+    {
+        Messages.Add(message);
+        _shown.TrySetResult(true);
+    }
+
+    public Task WaitAsync() => _shown.Task.WaitAsync(TimeSpan.FromSeconds(2));
 }
 
 internal sealed class RecordingAuthClient : IJemsAuthClient
@@ -1208,6 +1261,8 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
 
     public string? LastPassword { get; private set; }
 
+    public int SignInCalls { get; private set; }
+
     public string? LastSignInUrl { get; private set; }
 
     public string? LastGetWipUrl { get; private set; }
@@ -1221,6 +1276,8 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
     public string? LastGetWipPassword { get; private set; }
 
     public int GetWipCalls { get; private set; }
+
+    public TimeSpan GetWipDelay { get; set; }
 
     public string? LastStartWipUrl { get; private set; }
 
@@ -1252,6 +1309,7 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         string signInUrl,
         CancellationToken cancellationToken = default)
     {
+        SignInCalls++;
         LastUser = user;
         LastPassword = password;
         LastSignInUrl = signInUrl;
@@ -1270,7 +1328,18 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         LastUserToken = userToken;
         LastGetWipUser = null;
         LastGetWipPassword = null;
+        if (GetWipDelay > TimeSpan.Zero)
+        {
+            return DelayGetWipAsync(cancellationToken);
+        }
+
         return Task.FromResult(_getWip);
+    }
+
+    private async Task<JemsHttpResult> DelayGetWipAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(GetWipDelay, cancellationToken).ConfigureAwait(false);
+        return _getWip;
     }
 
     public Task<JemsHttpResult> StartWipAsync(
@@ -1303,14 +1372,22 @@ internal sealed class RecordingAuthClient : IJemsAuthClient
         string completeWipUrl,
         string wipId,
         string userToken,
+        IReadOnlyList<(double TorqueNm, double AngleDeg)>? screws = null,
+        ScrewLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
         CompleteWipCalls++;
         LastCompleteWipUrl = completeWipUrl;
         LastCompleteWipId = wipId;
         LastCompleteWipUserToken = userToken;
+        LastCompleteScrews = screws;
+        LastCompleteLimits = limits;
         return Task.FromResult(_completeWip);
     }
+
+    public IReadOnlyList<(double TorqueNm, double AngleDeg)>? LastCompleteScrews { get; private set; }
+
+    public ScrewLimits? LastCompleteLimits { get; private set; }
 }
 
 internal sealed class CookieThrowingAuthClient : IJemsAuthClient
@@ -1351,6 +1428,8 @@ internal sealed class CookieThrowingAuthClient : IJemsAuthClient
         string completeWipUrl,
         string wipId,
         string userToken,
+        IReadOnlyList<(double TorqueNm, double AngleDeg)>? screws = null,
+        ScrewLimits? limits = null,
         CancellationToken cancellationToken = default) =>
         Task.FromException<JemsHttpResult>(CookieExceptionFor(_secret));
 
@@ -1367,4 +1446,19 @@ internal sealed class CookieThrowingAuthClient : IJemsAuthClient
 
         throw new InvalidOperationException("CookieContainer accepted a value that should be invalid.");
     }
+}
+
+internal sealed class StubScrewing : IScrewingMeasurements
+{
+    private readonly string _serial;
+    private readonly IReadOnlyList<(double TorqueNm, double AngleDeg)> _screws;
+
+    public StubScrewing(string serial, IReadOnlyList<(double TorqueNm, double AngleDeg)> screws)
+    {
+        _serial = serial;
+        _screws = screws;
+    }
+
+    public IReadOnlyList<(double TorqueNm, double AngleDeg)> ReadTorqueAndAngle(string serialNumber) =>
+        string.Equals(serialNumber, _serial, StringComparison.Ordinal) ? _screws : [];
 }

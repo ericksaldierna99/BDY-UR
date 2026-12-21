@@ -29,12 +29,15 @@
         { "key": "process.faulted", "cipTag": "Hmi_StsFaulted", "type": "BOOL", "elements": 1, "pulseMs": 0 },
         { "key": "process.ready", "cipTag": "Hmi_StsReady", "type": "BOOL", "elements": 1, "pulseMs": 0 },
         { "key": "process.tracker", "cipTag": "ROBOT_HMI_TRACKER", "type": "DINT", "elements": 1, "pulseMs": 0 },
-        { "key": "process.bolt", "cipTag": "HMI_BOLT_TRACKER", "type": "DINT", "elements": 1, "pulseMs": 0 }
+        { "key": "process.bolt", "cipTag": "HMI_BOLT_TRACKER", "type": "DINT", "elements": 1, "pulseMs": 0 },
+        { "key": "scanner.trigger", "cipTag": "HMI_TriggerScanner", "type": "BOOL", "elements": 1, "pulseMs": 0 }
       ],
       "writes": [
         { "key": "button.start", "cipTag": "Hmi_CmdStart", "type": "BOOL", "elements": 1, "pulseMs": 200 },
         { "key": "button.stop", "cipTag": "Hmi_CmdStop", "type": "BOOL", "elements": 1, "pulseMs": 200 },
-        { "key": "button.reset", "cipTag": "Hmi_CmdReset", "type": "BOOL", "elements": 1, "pulseMs": 200 }
+        { "key": "button.reset", "cipTag": "Hmi_CmdReset", "type": "BOOL", "elements": 1, "pulseMs": 200 },
+        { "key": "scanner.unitReady", "cipTag": "HMI_UnitReady", "type": "BOOL", "elements": 1, "pulseMs": 3000 },
+        { "key": "scanner.unitNotReady", "cipTag": "HMI_UnitNotReady", "type": "BOOL", "elements": 1, "pulseMs": 200 }
       ]
     }
   },
@@ -60,6 +63,7 @@
       "depthMmMax": 20
     },
     "homeSlot": 1,
+    "skipJems": false,
     "home": {
       "joints": null,
       "tcp": null
