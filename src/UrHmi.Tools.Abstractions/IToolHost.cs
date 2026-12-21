@@ -34,6 +34,13 @@ public interface IToolHost
     /// <summary>Settings pass window used for Complete Wip limit strings.</summary>
     ScrewLimits ScrewLimits => ScrewLimits.CreateDefault();
 
+    /// <summary>
+    /// Settings Skip JEMS. When true, after a scan serial the station gate
+    /// writes <c>HMI_UnitReady</c> and does not call Get info / Start /
+    /// AutoAssemble / Complete. Default false. Existing hosts no-op the setter.
+    /// </summary>
+    bool SkipJems { get => false; set { } }
+
     Task<WriteResult> WritePlcAsync(PlcWriteRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -16,6 +16,8 @@ namespace UrHmi.Tools.Jems;
 /// Ready units always pulse <c>HMI_UnitReady</c>. Scan / Get info / RouteStep
 /// missing or slow shows a timeout popup naming that step. After Auto Assemble,
 /// a rising GPbo[2] on screw 17 POSTs Complete Wip for that cycle's SN/WipId.
+/// Settings Skip JEMS: after the DataMan SN, pulse UnitReady only — no Get info,
+/// RouteStep, UnitNotReady, Start Wip, Auto Assemble, or Complete Wip.
 /// </summary>
 internal sealed class JemsStationGate : IDisposable
 {
@@ -273,6 +275,12 @@ internal sealed class JemsStationGate : IDisposable
         {
             _cycleSerial = null;
             _cycleWipId = null;
+        }
+
+        if (_host.SkipJems)
+        {
+            await WriteUnitReadyAsync().ConfigureAwait(false);
+            return;
         }
 
         var configuration = _load();

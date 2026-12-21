@@ -4,6 +4,7 @@ using UrHmi.Application.Telemetry;
 using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Alarms;
+using UrHmi.Domain.Configuration;
 using UrHmi.Domain.Plc;
 using UrHmi.Domain.Ports;
 using UrHmi.Domain.Process;
@@ -76,6 +77,26 @@ public sealed class ToolHostTests
         Assert.Same(NullTighteningTelemetry.Instance, host.Tightening);
         Assert.Same(NullScrewingMeasurements.Instance, host.Screwing);
         Assert.Equal(ScrewLimits.CreateDefault(), host.ScrewLimits);
+        Assert.False(host.SkipJems);
+    }
+
+    [Fact]
+    public void Skip_jems_comes_from_process_configuration()
+    {
+        var host = new ToolHost(
+            new StubPlcTelemetry(),
+            new StubRobotTelemetry(),
+            new StubAlarms(),
+            new RecordingPlcChannel(),
+            new AllowAuthorization(),
+            configuration: HmiConfiguration.CreateDefault() with
+            {
+                Process = HmiConfiguration.CreateDefault().Process with { SkipJems = true }
+            });
+
+        Assert.True(host.SkipJems);
+        host.SkipJems = false;
+        Assert.False(host.SkipJems);
     }
 
     [Fact]

@@ -48,6 +48,39 @@ public sealed class JemsStationGateTests
     }
 
     [Fact]
+    public async Task Skip_jems_pulses_unit_ready_without_get_info_start_or_complete()
+    {
+        var auth = new RecordingAuthClient(
+            new JemsHttpResult(200, "token"),
+            getWip: new JemsHttpResult(200, """{"InQueueRouteStepName":"SCREW ASSY 10","WipId":7249423}"""),
+            startWip: new JemsHttpResult(200, """{"started":true}"""),
+            autoAssembleWip: new JemsHttpResult(200, """{"assembled":true}"""),
+            completeWip: new JemsHttpResult(200, """{"completed":true}"""));
+        var host = new GateHost { SkipJems = true };
+        using var sut = new JemsStationGate(host, auth, DefaultConfig);
+
+        host.PublishTrigger(false);
+        host.PublishTrigger(true);
+        host.PublishSerial("SN-SKIP");
+        await host.WaitForWriteAsync();
+        await IdleAsync(sut);
+
+        Assert.Equal(PlcLogicalKeys.ScannerUnitReady, Assert.Single(host.Writes).Tags.Keys.Single());
+        Assert.Equal(true, host.Writes[0].Tags[PlcLogicalKeys.ScannerUnitReady]);
+        Assert.Equal(0, auth.GetWipCalls);
+        Assert.Equal(0, auth.StartWipCalls);
+        Assert.Equal(0, auth.AutoAssembleWipCalls);
+        Assert.Equal(0, auth.CompleteWipCalls);
+        Assert.Equal(0, host.StopCalls);
+
+        host.PublishBolt(17);
+        host.PublishRobotBits(0);
+        host.PublishRobotBits(1u << ScrewOverlayGpbo.SuccessBit);
+        await Task.Delay(30);
+        Assert.Equal(0, auth.CompleteWipCalls);
+    }
+
+    [Fact]
     public async Task Screw_17_success_posts_complete_wip_for_the_cycle_serial()
     {
         var auth = new RecordingAuthClient(
@@ -452,6 +485,8 @@ public sealed class JemsStationGateTests
         public IBarcodeTelemetry Barcode { get; }
 
         public IScrewingMeasurements? Screwing { get; set; }
+
+        public bool SkipJems { get; set; }
 
         public int StopCalls { get; private set; }
 

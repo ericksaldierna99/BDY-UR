@@ -44,6 +44,7 @@ public sealed class ToolHost : IToolHost
         _jog = jog;
         _startInterlock = startInterlock;
         ScrewLimits = configuration?.Process.ScrewLimits ?? ScrewLimits.CreateDefault();
+        SkipJems = configuration?.Process.SkipJems ?? false;
     }
 
     public IObservable<PlcSnapshot> Plc { get; }
@@ -59,6 +60,8 @@ public sealed class ToolHost : IToolHost
     public IScrewingMeasurements? Screwing { get; private set; }
 
     public ScrewLimits ScrewLimits { get; }
+
+    public bool SkipJems { get; set; }
 
     public void AttachTelemetry(IBarcodeTelemetry barcode, ITighteningTelemetry tightening)
     {

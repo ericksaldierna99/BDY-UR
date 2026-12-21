@@ -63,6 +63,7 @@
       "depthMmMax": 20
     },
     "homeSlot": 1,
+    "skipJems": false,
     "home": {
       "joints": null,
       "tcp": null

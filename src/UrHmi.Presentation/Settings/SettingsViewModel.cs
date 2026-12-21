@@ -6,6 +6,7 @@ using UrHmi.Application.Telemetry;
 using UrHmi.Application.Tools;
 using UrHmi.Domain;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Ports;
 using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 using UrHmi.Presentation.Shell;
@@ -18,6 +19,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IRobotChannelControl _robotControl;
     private readonly IUiDispatcher _dispatcher;
     private readonly IBarcodeTelemetry _barcode;
+    private readonly IToolHost? _host;
+    private readonly IConfigStore? _configStore;
     private readonly IDisposable _robotSubscription;
     private int _disposed;
     private bool _endpointReady;
@@ -27,12 +30,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         IRobotTelemetry robot,
         IRobotChannelControl robotControl,
         IUiDispatcher dispatcher,
-        IBarcodeTelemetry? barcode = null)
+        IBarcodeTelemetry? barcode = null,
+        IToolHost? host = null,
+        IConfigStore? configStore = null)
     {
         Configuration = configuration;
         _robotControl = robotControl;
         _dispatcher = dispatcher;
         _barcode = barcode ?? NullBarcodeTelemetry.Instance;
+        _host = host;
+        _configStore = configStore;
         SafeModeMessage = configuration.SafeMode
             ? "Started in safe mode: configuration was missing, invalid, or contained sensitive keys."
             : null;
@@ -43,6 +50,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         DataManModelText = _barcode.Model;
         DataManHostText = _barcode.Host;
         DataManTcpPortText = _barcode.Port.ToString(CultureInfo.InvariantCulture);
+        SkipJems = host?.SkipJems ?? configuration.Process.SkipJems;
         _endpointReady = true;
         _robotSubscription = robot.Snapshots.Subscribe(new DelegateObserver<RobotSnapshot>(snapshot =>
             OnUi(() => ApplySnapshot(snapshot))));
@@ -124,6 +132,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private string? _dataManEndpointError;
 
     [ObservableProperty]
+    private bool _skipJems;
+
+    [ObservableProperty]
+    private string? _skipJemsError;
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ReconnectCommand))]
     private bool _isBusy;
@@ -201,6 +215,48 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ? "—"
             : $"ok: {string.Join(", ", probe.RtdeNegotiatedKeys)}; unavailable: {string.Join(", ", probe.RtdeRejectedKeys)}";
         ProbeSummary = probe.Summary;
+    }
+
+    partial void OnSkipJemsChanged(bool value)
+    {
+        if (!_endpointReady)
+        {
+            return;
+        }
+
+        if (_host is not null)
+        {
+            _host.SkipJems = value;
+        }
+
+        _ = PersistSkipJemsAsync(value);
+    }
+
+    private async Task PersistSkipJemsAsync(bool skip)
+    {
+        if (_configStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var current = await _configStore.LoadAsync().ConfigureAwait(false);
+            if (current.Process.SkipJems == skip)
+            {
+                await _dispatcher.InvokeAsync(() => SkipJemsError = null).ConfigureAwait(false);
+                return;
+            }
+
+            await _configStore
+                .SaveAsync(current with { Process = current.Process with { SkipJems = skip } })
+                .ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() => SkipJemsError = null).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            await _dispatcher.InvokeAsync(() => SkipJemsError = ex.Message).ConfigureAwait(false);
+        }
     }
 
     partial void OnDataManHostTextChanged(string value) => TryApplyEndpoint();

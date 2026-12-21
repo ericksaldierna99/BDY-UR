@@ -69,7 +69,10 @@ public sealed class CoreIsolationTests
         Assert.DoesNotContain("autoAssembleWipUrl", hmiJson, StringComparison.Ordinal);
         Assert.DoesNotContain("completeWipUrl", hmiJson, StringComparison.Ordinal);
         Assert.Contains("\"jems\"", hmiJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Jems", domainConfig, StringComparison.Ordinal);
+        Assert.DoesNotContain("UrHmi.Tools.Jems", domainConfig, StringComparison.Ordinal);
+        Assert.DoesNotContain("JemsViewModel", domainConfig, StringComparison.Ordinal);
+        Assert.DoesNotContain("JemsConfiguration", domainConfig, StringComparison.Ordinal);
+        Assert.Contains("SkipJems", domainConfig, StringComparison.Ordinal);
         Assert.DoesNotContain("jems-stub-token", client, StringComparison.Ordinal);
         Assert.DoesNotContain("ServerCertificateCustomValidationCallback", client, StringComparison.Ordinal);
         Assert.DoesNotContain("DangerousAcceptAnyServerCertificateValidator", client, StringComparison.Ordinal);
@@ -209,6 +212,7 @@ public sealed class CoreIsolationTests
         Assert.Contains("StartWipAsync", gate, StringComparison.Ordinal);
         Assert.Contains("AutoAssembleWipAsync", gate, StringComparison.Ordinal);
         Assert.Contains("CompleteWipAsync", gate, StringComparison.Ordinal);
+        Assert.Contains("SkipJems", gate, StringComparison.Ordinal);
         Assert.Contains("ScrewOverlayGpbo.SuccessActive", gate, StringComparison.Ordinal);
         Assert.Contains("ScrewOverlayLayout.Count", gate, StringComparison.Ordinal);
         var completeBody = File.ReadAllText(Path.Combine(root, "plugins", "UrHmi.Tools.Jems", "JemsConfiguration.cs"));

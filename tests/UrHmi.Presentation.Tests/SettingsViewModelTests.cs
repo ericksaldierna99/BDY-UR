@@ -1,6 +1,9 @@
 using UrHmi.Application.Telemetry;
 using UrHmi.Domain;
+using UrHmi.Domain.Alarms;
 using UrHmi.Domain.Configuration;
+using UrHmi.Domain.Plc;
+using UrHmi.Domain.Ports;
 using UrHmi.Domain.Process;
 using UrHmi.Domain.Robot;
 using UrHmi.Presentation.Settings;
@@ -11,6 +14,39 @@ namespace UrHmi.Presentation.Tests;
 
 public sealed class SettingsViewModelTests
 {
+    [Fact]
+    public void Skip_jems_defaults_off()
+    {
+        using var sut = CreateViewModel(new RecordingBarcode());
+
+        Assert.False(sut.SkipJems);
+        Assert.Null(sut.SkipJemsError);
+    }
+
+    [Fact]
+    public async Task Skip_jems_toggle_sets_host_and_persists()
+    {
+        var host = new RecordingHost();
+        var store = new RecordingConfigStore(HmiConfiguration.CreateDefault());
+        using var sut = CreateViewModel(new RecordingBarcode(), host, store);
+
+        Assert.False(sut.SkipJems);
+        sut.SkipJems = true;
+        await WaitForAsync(() => store.Saved is not null);
+
+        Assert.True(host.SkipJems);
+        Assert.True(store.Saved!.Process.SkipJems);
+        Assert.Null(sut.SkipJemsError);
+    }
+
+    [Fact]
+    public void Settings_view_names_the_skip_jems_control()
+    {
+        var xaml = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "UrHmi.Ui", "Views", "SettingsView.xaml"));
+        Assert.Contains("Content=\"Skip JEMS\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding SkipJems", xaml, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void DataMan_card_shows_plugin_host_port_and_model()
     {
@@ -61,13 +97,48 @@ public sealed class SettingsViewModelTests
         Assert.Contains("COM", sut.DataManEndpointError, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static SettingsViewModel CreateViewModel(RecordingBarcode barcode) =>
+    private static SettingsViewModel CreateViewModel(
+        RecordingBarcode barcode,
+        IToolHost? host = null,
+        IConfigStore? configStore = null) =>
         new(
             HmiConfiguration.CreateDefault(),
             new StubRobotTelemetry(),
             new StubRobotControl(),
             new ImmediateDispatcher(),
-            barcode);
+            barcode,
+            host,
+            configStore);
+
+    private static async Task WaitForAsync(Func<bool> match)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (!match())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Skip JEMS was not persisted.");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
+    private static string FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "UrHmi.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException("UrHmi.slnx was not found.");
+    }
 
     private sealed class RecordingBarcode : IBarcodeTelemetry
     {
@@ -151,6 +222,75 @@ public sealed class SettingsViewModelTests
                 "unused"));
 
         public Task ReconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class RecordingHost : IToolHost
+    {
+        public IObservable<PlcSnapshot> Plc { get; } = NeverPlc.Instance;
+
+        public IObservable<RobotSnapshot> Robot { get; } = NeverRobot.Instance;
+
+        public IAlarmSink Alarms { get; } = new NoAlarms();
+
+        public bool SkipJems { get; set; }
+
+        public Task<WriteResult> WritePlcAsync(
+            PlcWriteRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new WriteResult(WriteOutcome.Rejected, request.CorrelationId, "unused"));
+
+        private sealed class NeverPlc : IObservable<PlcSnapshot>
+        {
+            public static readonly NeverPlc Instance = new();
+
+            public IDisposable Subscribe(IObserver<PlcSnapshot> observer) => Empty.Instance;
+        }
+
+        private sealed class NeverRobot : IObservable<RobotSnapshot>
+        {
+            public static readonly NeverRobot Instance = new();
+
+            public IDisposable Subscribe(IObserver<RobotSnapshot> observer) => Empty.Instance;
+        }
+
+        private sealed class NoAlarms : IAlarmSink
+        {
+            public void Raise(AlarmRecord alarm)
+            {
+            }
+
+            public void Clear(string alarmId, DateTimeOffset clearedUtc)
+            {
+            }
+        }
+
+        private sealed class Empty : IDisposable
+        {
+            public static readonly Empty Instance = new();
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+
+    private sealed class RecordingConfigStore : IConfigStore
+    {
+        private HmiConfiguration _current;
+
+        public RecordingConfigStore(HmiConfiguration current) => _current = current;
+
+        public HmiConfiguration? Saved { get; private set; }
+
+        public Task<HmiConfiguration> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(_current);
+
+        public Task SaveAsync(HmiConfiguration configuration, CancellationToken cancellationToken = default)
+        {
+            Saved = configuration;
+            _current = configuration;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class ImmediateDispatcher : IUiDispatcher
